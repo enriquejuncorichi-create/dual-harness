@@ -45,6 +45,7 @@ export function safeDiagnostic(stage: string, error: unknown) {
     "Windows account protection failed",
     "Private session permissions required",
     "Session protection failed",
+    "Linux keyring unavailable",
     "Approval expired",
     "Wrong ChatGPT account",
     "Session ended",

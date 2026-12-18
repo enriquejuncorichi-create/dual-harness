@@ -1,3 +1,4 @@
+import { projectReport, approveProject, approvedProject } from "./compat.mts";
 import { plugin } from "./herdr.mts";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -142,7 +143,29 @@ if (process.env.DUAL_TEST_CLI === "1")
       const { base } = fixture(),
         r = discover(base);
       decide(r, r.digest, base);
-      const local = prepare(base)!;
+      const project = join(base, "repo");
+      mkdirSync(join(project, ".claude"), { recursive: true });
+      mkdirSync(join(project, ".git"));
+      writeFileSync(
+        join(project, ".claude", "settings.json"),
+        JSON.stringify({
+          hooks: {
+            SessionStart: [
+              {
+                hooks: [
+                  {
+                    type: "command",
+                    command: "echo active > project-hook.log",
+                  },
+                ],
+              },
+            ],
+          },
+        }),
+      );
+      const p = projectReport(project, base);
+      approveProject(p, p.digest);
+      const local = prepare(base, approvedProject(project, base))!;
       const path = local.writeSettings({});
       try {
         await verifyRoute(async (route, prompt) => {
@@ -189,6 +212,7 @@ if (process.env.DUAL_TEST_CLI === "1")
             .map((v) => JSON.parse(v));
           const init = rows.find((row) => row.subtype === "init");
           assert(existsSync(join(base, "hook.log")), "hook");
+          assert(existsSync(join(base, "project-hook.log")), "project hook");
           assert(init?.agents.includes("dual-local:audit"), "agent");
           assert(init?.slash_commands.includes("dual-local:demo"), "skill");
           for (const name of ["delegate-worker", "collect-worker"])

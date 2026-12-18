@@ -20,24 +20,28 @@ function folder() {
   return dir;
 }
 function instance(dir: string, offset = 0) {
-  return sessionStore(dir, {
-    now: () => Date.now() + offset,
-    async signIn() {
-      writeFileSync(join(dir, "sign-in"), "once", { flag: "wx" });
-      await pause(120);
-      return { ...registration, grant };
+  return sessionStore(
+    dir,
+    {
+      now: () => Date.now() + offset,
+      async signIn() {
+        writeFileSync(join(dir, "sign-in"), "once", { flag: "wx" });
+        await pause(120);
+        return { ...registration, grant };
+      },
+      async refresh(_, value) {
+        assert.equal(value, grant.refresh_token);
+        writeFileSync(join(dir, "rotation"), "once", { flag: "wx" });
+        await pause(120);
+        return {
+          ...grant,
+          refresh_token: "fake-rotated",
+          access_token: "fake-new",
+        };
+      },
     },
-    async refresh(_, value) {
-      assert.equal(value, grant.refresh_token);
-      writeFileSync(join(dir, "rotation"), "once", { flag: "wx" });
-      await pause(120);
-      return {
-        ...grant,
-        refresh_token: "fake-rotated",
-        access_token: "fake-new",
-      };
-    },
-  });
+    null,
+  );
 }
 
 if (process.argv[2] === "fixture") {
@@ -102,15 +106,19 @@ if (process.argv[2] === "fixture") {
     async () => {
       const dir = folder();
       await instance(dir).open();
-      const failed = sessionStore(dir, {
-        now: () => Date.now() + 3600000,
-        async signIn() {
-          throw Error("unexpected browser");
+      const failed = sessionStore(
+        dir,
+        {
+          now: () => Date.now() + 3600000,
+          async signIn() {
+            throw Error("unexpected browser");
+          },
+          async refresh() {
+            throw Error("connection lost");
+          },
         },
-        async refresh() {
-          throw Error("connection lost");
-        },
-      });
+        null,
+      );
       await assert.rejects(failed.open(false), /connection lost/);
       await assert.rejects(instance(dir).open(false));
     },
@@ -137,3 +145,44 @@ if (process.argv[2] === "fixture") {
     },
   );
 }
+
+if (process.platform !== "win32" && process.argv[2] !== "fixture")
+  test("locked keyring never consumes a rotating grant and committed upgrades refuse rollback", async () => {
+    const dir = folder(),
+      file = join(dir, "session.gcm");
+    const cached = instance(dir);
+    await cached.open();
+    const legacy = readFileSync(file);
+    let calls = 0;
+    const handlers = {
+      now: () => Date.now() + 3600000,
+      async signIn() {
+        throw Error("no login");
+      },
+      async refresh() {
+        calls++;
+        return { ...grant, refresh_token: "fresh-rotated" };
+      },
+    };
+    const locked = sessionStore(dir, handlers, () => {
+      throw Error("locked");
+    });
+    await assert.rejects(locked.open(false), /locked/);
+    assert.equal(calls, 0);
+    assert.deepEqual(readFileSync(file), legacy);
+    let saved: Buffer | undefined;
+    const service = (_id: string, key?: Buffer) => {
+      if (key) saved = key;
+      return saved!;
+    };
+    await sessionStore(dir, handlers, service).open(false);
+    assert.equal(calls, 1);
+    assert.equal(readFileSync(file).subarray(0, 3).toString(), "DH2");
+    assert(existsSync(join(dir, "session.keyring")));
+    writeFileSync(file, legacy);
+    await assert.rejects(cached.open(false), /protection failed/);
+    await assert.rejects(
+      sessionStore(dir, handlers, service).open(false),
+      /protection failed/,
+    );
+  });
