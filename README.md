@@ -4,7 +4,7 @@
 
 **Keep the Claude Code terminal you know. Choose the model provider when you open it.** Dual Harness is an open-source CLI for developers with an eligible ChatGPT plan, a Claude subscription, or both.
 
-[Quick start](#quick-start) · [How routing works](#how-routing-works) · [Privacy and billing](#privacy-and-billing) · [Contribute](CONTRIBUTING.md) · [MIT licence](LICENSE)
+[Quick start](#quick-start) · [Herdr workers](#herdr-workers) · [How routing works](#how-routing-works) · [Privacy and billing](#privacy-and-billing) · [Contribute](CONTRIBUTING.md) · [MIT licence](LICENSE)
 
 | In your project | What opens | Sign-in |
 | --- | --- | --- |
@@ -54,6 +54,26 @@ Review the browser consent for **Dual Harness OSS**. Check the app's usage setti
 ### Start Claude Code with Claude
 
 If you need to sign in, run `bun launch.mts login` in the cloned folder. Open your project and run `dual-claude`. The launcher checks for a first-party Claude Pro or Max session.
+
+## Herdr workers
+
+**Ask Claude to delegate to GPT, or let GPT coordinate a Claude worker.** Each assignment opens in a separate Herdr terminal with its own Claude Code conversation and Git worktree. You can follow progress in Herdr while the coordinator checks the result.
+
+1. Install Herdr with `hc` and Git on PATH. Check `hc --version` from a Herdr terminal. The integration was tested with `hc 0.1.23`.
+2. Sign in to each provider you plan to use. For GPT, run `bun login.mts --models-only` from the clone to find the exact model ID. Workers require a saved login.
+3. From a trusted Git checkout inside Herdr, start **one** coordinator. The `--herdr` flag loads the [two bundled skills](herdr/skills) for that session. No global skill installation or template changes are required.
+
+| Coordinator | Start in Herdr | Example request inside Claude Code |
+| --- | --- | --- |
+| Claude | `dual-claude --herdr` | `/dual-herdr:delegate-worker gpt-6.3-astra Add regression tests for the CSV parser. Own only parser.test.ts.` |
+| GPT | `dual-gpt --herdr` | `/dual-herdr:delegate-worker claude Review the parser for edge cases. Read only. Report findings with line numbers.` |
+
+Use a GPT ID listed for **your** account in place of the example. You can also ask in plain language and name the provider explicitly. The coordinator handles the Git and Herdr commands. A worker never switches providers automatically.
+
+- [Delegate worker](herdr/skills/delegate-worker/SKILL.md) prepares a separate branch and clean linked checkout. The [dispatch helper](herdr.mts) checks the repository, starts a named child and verifies its parent, directory and provider label.
+- [Collect worker](herdr/skills/collect-worker/SKILL.md) checks progress, reads the result and verifies changes. To revisit a worker, use `/dual-herdr:collect-worker t7` with the ID returned by your coordinator.
+
+A terminal ID confirms startup only. Trust prompts, missing credentials and repository setup can block a worker. The coordinator should report the blocker and leave permissions unchanged. Keep secrets out of briefs because terminal arguments and history may be visible. Each worker starts from committed files and follows the public launcher's settings restrictions. Check [required safeguards](#bring-your-own-claude-code-configuration) before delegating. The skill leaves merging and cleanup to you unless you authorise them.
 
 ### Remote Control
 
