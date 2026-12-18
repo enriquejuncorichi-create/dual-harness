@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, writeFileSync, realpathSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkTree, dispatch, herdrEnv, workerPrompt } from "./herdr.mts";
@@ -111,8 +111,10 @@ test(
   "require a clean linked checkout in the same Git repository",
   { timeout: 30000 },
   () => {
-    const root = mkdtempSync(join(tmpdir(), "dual git ")),
-      tree = join(root, "linked tree");
+    const base = mkdtempSync(join(tmpdir(), "dual git ")),
+      root = join(base, "primary"),
+      tree = join(base, "linked tree");
+    mkdirSync(root);
     const git = (...args: string[]) =>
       execFileSync("git", args, { cwd: root, stdio: "pipe" });
     git("init", "-q", "-b", "coordinator");
@@ -130,10 +132,10 @@ test(
     );
     git("worktree", "add", "-q", "-b", "feature/test", tree);
     checkTree(tree, root);
-    assert.throws(() => checkTree(root, tree));
-    assert.throws(() => checkTree(tree, tree));
+    assert.throws(() => checkTree(root, tree), /Primary checkout/);
+    assert.throws(() => checkTree(tree, tree), /Coordinator/);
     assert.throws(() => checkTree("relative", root));
     writeFileSync(join(tree, "changed.txt"), "uncommitted");
-    assert.throws(() => checkTree(tree, root));
+    assert.throws(() => checkTree(tree, root), /Dirty/);
   },
 );

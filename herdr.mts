@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, statSync, realpathSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 
 const terminal = /^t[a-z0-9]+$/;
@@ -48,6 +48,19 @@ export function herdrEnv(source: NodeJS.ProcessEnv, worker = false) {
   else env.DUAL_HERDR_ROOT = root;
   return env;
 }
+// Git and Herdr can spell the same Windows directory differently (8.3 paths).
+function sameDirectory(a: string, b: string) {
+  const first = statSync(a, { bigint: true }),
+    second = statSync(b, { bigint: true });
+  if (
+    !first.isDirectory() ||
+    !second.isDirectory() ||
+    !first.ino ||
+    !second.ino
+  )
+    throw Error("Cannot establish directory identity");
+  return first.dev === second.dev && first.ino === second.ino;
+}
 export function checkTree(path: string, base = process.cwd()) {
   if (!isAbsolute(path)) throw Error("Absolute worktree required");
   const git = (cwd: string, ...args: string[]) =>
@@ -59,19 +72,20 @@ export function checkTree(path: string, base = process.cwd()) {
   const top = (cwd: string) =>
     realpathSync(git(cwd, "rev-parse", "--show-toplevel"));
   const branch = git(path, "branch", "--show-current");
+  const common = repo(path);
+  if (!sameDirectory(top(path), path)) throw Error("Expected worktree root");
+  if (sameDirectory(path, top(base)))
+    throw Error("Coordinator checkout refused");
+  if (!sameDirectory(common, repo(base))) throw Error("Wrong repository");
+  if (sameDirectory(git(path, "rev-parse", "--absolute-git-dir"), common))
+    throw Error("Primary checkout refused");
   if (
-    top(path) !== realpathSync(path) ||
-    top(path) === top(base) ||
-    repo(path) !== repo(base) ||
-    realpathSync(git(path, "rev-parse", "--absolute-git-dir")) === repo(path) ||
     !branch ||
     /^(main|master|trunk)$/i.test(branch) ||
-    branch === git(base, "branch", "--show-current") ||
-    git(path, "status", "--porcelain")
+    branch === git(base, "branch", "--show-current")
   )
-    throw Error(
-      "Expected a separate clean worktree and branch in this repository",
-    );
+    throw Error("Expected independent worker branch");
+  if (git(path, "status", "--porcelain")) throw Error("Dirty worker checkout");
 }
 function brief(text: string) {
   if (!text?.trim() || text.length > 3000 || /[\x00-\x1f\x7f]/.test(text))
@@ -89,7 +103,7 @@ function unused(cwd: string, call: Call, self?: string) {
         t.cwd &&
         isAbsolute(t.cwd) &&
         existsSync(t.cwd) &&
-        realpathSync(t.cwd) === cwd,
+        sameDirectory(t.cwd, cwd),
     )
   )
     throw Error("Terminal already using this checkout");
@@ -106,7 +120,8 @@ export function workerPrompt(
     !terminal.test(parent) ||
     target !== provider ||
     !workerName.test(name) ||
-    cwd !== realpathSync(process.cwd()) ||
+    !isAbsolute(cwd) ||
+    !sameDirectory(cwd, process.cwd()) ||
     !isAbsolute(base)
   )
     throw Error("Unexpected worker assignment");
@@ -118,7 +133,7 @@ export function workerPrompt(
     self.name !== name ||
     self.labels?.["dual-worker"] !== provider ||
     !self.cwd ||
-    realpathSync(self.cwd) !== realpathSync(process.cwd())
+    !sameDirectory(self.cwd, process.cwd())
   )
     throw Error("Unverified worker");
   checkTree(cwd, base);
@@ -198,7 +213,7 @@ export function dispatch(
     child.parent !== parent ||
     child.labels?.["dual-worker"] !== target ||
     !child.cwd ||
-    realpathSync(child.cwd) !== cwd
+    !sameDirectory(child.cwd, cwd)
   )
     throw Error("Worker identity uncertain");
   return child.address;
