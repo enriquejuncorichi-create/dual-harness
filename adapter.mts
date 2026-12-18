@@ -209,18 +209,27 @@ export async function completed(
   preview?: (text: string) => void,
 ) {
   if (!response.body) throw Error("empty");
-  let pending = "";
+  const fragments: string[] = [];
+  let length = 0;
   const decoder = new TextDecoder();
   let firstMessage: string | undefined;
   let skipPreview = false;
   for await (const bytes of response.body) {
-    let start = pending.length;
-    pending += decoder.decode(bytes, { stream: true });
-    let end;
-    while ((end = pending.indexOf("\n", start)) >= 0) {
-      start = 0;
-      const line = pending.slice(0, end).trim();
-      pending = pending.slice(end + 1);
+    const chunk = decoder.decode(bytes, { stream: true });
+    let start = 0;
+    while (start < chunk.length) {
+      const end = chunk.indexOf("\n", start);
+      const part = chunk.slice(start, end < 0 ? undefined : end);
+      length += part.length;
+      if (length > 32 * 1024 * 1024) throw Error("oversized SSE event");
+      if (end < 0) {
+        fragments.push(part);
+        break;
+      }
+      const line = (fragments.length ? fragments.join("") + part : part).trim();
+      fragments.length = 0;
+      length = 0;
+      start = end + 1;
       if (!line.startsWith("data:")) continue;
       const event = object(JSON.parse(line.slice(5)));
       if (isPlanLimit(event) || isPlanLimit(event.response))

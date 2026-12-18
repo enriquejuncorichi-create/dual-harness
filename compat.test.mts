@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { discover, prepare, decide } from "./compat.mts";
 import { parseArgs, profile } from "./launch.mts";
-import { bridge, translate } from "./adapter.mts";
+import { bridge, completed, translate } from "./adapter.mts";
 import { spawn } from "node:child_process";
 import { homedir } from "node:os";
 import { verifyRoute } from "./verify.mts";
@@ -234,4 +234,31 @@ test("provider executables are excluded from reviewed commands", () => {
     assert.equal(Object.keys(r.snapshot.hooks).length, 0);
     assert(r.skipped.some((x) => x.includes("PreToolUse")));
   }
+});
+
+test("fragmented UTF-8 stream preserves text across event boundaries", async () => {
+  const text = "£🦉".repeat(1000);
+  const event = {
+    type: "response.completed",
+    response: {
+      status: "completed",
+      output: [{ type: "message", content: [{ type: "output_text", text }] }],
+      usage: { input_tokens: 1, output_tokens: 1 },
+    },
+  };
+  const bytes = Buffer.from(
+    ": ping\r\n\ndata: " + JSON.stringify(event) + "\n\n",
+  );
+  const body = new ReadableStream({
+    start(c) {
+      for (let i = 0; i < bytes.length; i += 7)
+        c.enqueue(bytes.subarray(i, i + 7));
+      c.close();
+    },
+  });
+  const result = await completed(
+    new Response(body),
+    translate({ messages: [] }, "gpt-test"),
+  );
+  assert.equal(result.content[0].text, text);
 });

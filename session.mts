@@ -89,7 +89,7 @@ export function protect(
   const system = process.env.SystemRoot ?? "C:\\Windows";
   const script = `$ErrorActionPreference='Stop'
     Add-Type -AssemblyName System.Security
-    $data=[Convert]::FromBase64String([Console]::In.ReadToEnd())
+    $data=[Convert]::FromBase64String([Console]::In.ReadLine())
     $result=[Security.Cryptography.ProtectedData]::${operation}($data,$null,[Security.Cryptography.DataProtectionScope]::CurrentUser)
     [Console]::Out.Write([Convert]::ToBase64String($result))`;
   const result = spawnSync(
@@ -97,7 +97,8 @@ export function protect(
     ["-NoLogo", "-NonInteractive", "-NoProfile", "-Command", script],
     {
       cwd: system,
-      input: bytes.toString("base64"),
+      // A newline frames the grant even when a child inherits a pipe handle.
+      input: bytes.toString("base64") + "\n",
       encoding: "utf8",
       windowsHide: true,
       timeout: 15000,
@@ -105,6 +106,8 @@ export function protect(
         SystemRoot: system,
         windir: system,
         USERPROFILE: process.env.USERPROFILE,
+        TEMP: process.env.TEMP,
+        TMP: process.env.TMP,
       },
     },
   );
