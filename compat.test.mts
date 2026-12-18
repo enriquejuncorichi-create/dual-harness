@@ -1,3 +1,4 @@
+import { plugin } from "./herdr.mts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -159,6 +160,8 @@ if (process.env.DUAL_TEST_CLI === "1")
               "--settings",
               path,
               ...local.args,
+              "--plugin-dir",
+              plugin,
               "--print",
               "--no-session-persistence",
               "--verbose",
@@ -188,6 +191,8 @@ if (process.env.DUAL_TEST_CLI === "1")
           assert(existsSync(join(base, "hook.log")), "hook");
           assert(init?.agents.includes("dual-local:audit"), "agent");
           assert(init?.slash_commands.includes("dual-local:demo"), "skill");
+          for (const name of ["delegate-worker", "collect-worker"])
+            assert(init?.slash_commands.includes("dual-herdr:" + name), name);
           assert(
             init?.mcp_servers.some(
               (s: { name: string; status: string }) =>

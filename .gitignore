@@ -1,6 +1,7 @@
 node_modules/
 .env*
 .claude*
+!herdr/.claude-plugin/
 .dual-harness*/
 *.dpapi
 *.gcm

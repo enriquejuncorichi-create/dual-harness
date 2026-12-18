@@ -1,3 +1,4 @@
+import { herdrEnv, plugin, workerPrompt } from "./herdr.mts";
 import { spawnSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline/promises";
@@ -209,6 +210,21 @@ export function parseArgs(input: string[]) {
   if (!["claude", "gpt", "verify", "login", "live"].includes(mode))
     throw Error("usage");
   const history: string[] = [];
+  const interactive = mode === "claude" || mode === "gpt";
+  const herdr = interactive && args[0] === "--herdr";
+  if (herdr) args.shift();
+  const worker =
+    interactive &&
+    !herdr &&
+    args.length === (mode === "claude" ? 2 : 3) &&
+    args.at(-2) === "--worker"
+      ? args.pop()
+      : undefined;
+  if (worker !== undefined) {
+    args.pop();
+    if (!worker.trim() || (mode === "gpt" && !savedModel(args[0])))
+      throw Error("usage");
+  }
   if (
     ["gpt", "claude"].includes(mode) &&
     ["--resume", "--continue"].includes(args[0])
@@ -223,7 +239,13 @@ export function parseArgs(input: string[]) {
       (!["live", "gpt"].includes(mode) || !savedModel(model)))
   )
     throw Error("usage");
-  return { mode, model, history };
+  return {
+    mode,
+    model,
+    history,
+    ...(herdr ? { herdr: true } : {}),
+    ...(worker ? { worker } : {}),
+  };
 }
 export function checkProfile(dir: string) {
   const read = (file: string) => {
@@ -252,7 +274,11 @@ export function checkProfile(dir: string) {
     throw Error("unexpected Claude login");
 }
 async function main() {
-  const { mode, model, history } = parseArgs(process.argv.slice(2));
+  const { mode, model, history, herdr, worker } = parseArgs(
+    process.argv.slice(2),
+  );
+  const link = herdr || worker ? herdrEnv(process.env, !!worker) : {};
+  if (worker) workerPrompt(worker, model ?? mode);
   const home = join(homedir(), ".dual-harness-oss");
   mkdirSync(home, { recursive: true, mode: 0o700 });
   const quota = allowance(join(home, "openai"));
@@ -262,7 +288,8 @@ async function main() {
       console.error(
         "GPT paused across sessions. Verify reset and credits off in ChatGPT Settings > Usage before restarting dual-gpt.",
       );
-      if (mode !== "gpt" || !process.stdin.isTTY) throw Error("Paused");
+      if (worker || mode !== "gpt" || !process.stdin.isTTY)
+        throw Error("Paused");
       const tty = createInterface({
         input: process.stdin,
         output: process.stdout,
@@ -439,7 +466,7 @@ async function main() {
       );
       if (mode === "verify") return;
       diagnosticStage = "ChatGPT sign-in, protected storage or model selection";
-      session = await login(join(home, "openai"), model);
+      session = await login(join(home, "openai"), model, !worker);
       if (mode === "live") {
         diagnosticStage = "Live GPT inference and Claude response check";
         const evidence = await liveCheck(
@@ -484,6 +511,8 @@ async function main() {
       args[idx] = local.writeSettings(JSON.parse(args[idx]));
       args.push(...local.args);
     }
+    if (herdr) args.push("--plugin-dir", plugin);
+
     route = session
       ? await bridge(
           session.model,
@@ -499,7 +528,11 @@ async function main() {
       session?.model ?? "",
       " | Live isolation unverified",
     );
-    const interactiveEnv = { ...profile(configDir, route), ...display?.env };
+    const interactiveEnv = {
+      ...profile(configDir, route),
+      ...display?.env,
+      ...link,
+    };
     if (mode === "claude" && history.includes("--remote-control")) {
       delete interactiveEnv.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC;
       interactiveEnv.DISABLE_TELEMETRY = "1";
@@ -512,6 +545,7 @@ async function main() {
         cwd,
       );
     }
+    if (worker) args.push(workerPrompt(worker, model ?? mode));
     const child = spawn(exe, args, {
       cwd,
       env: interactiveEnv,
@@ -535,7 +569,7 @@ if (import.meta.main)
       );
     } else
       console.error(
-        "Use bun launch.mts gpt [--resume | --continue] [gpt-model] or claude [--resume | --continue] [--remote-control], login, verify or live [gpt-model].",
+        "Use bun launch.mts gpt [--herdr] [--resume | --continue] [gpt-model] or claude [--herdr] [--resume | --continue] [--remote-control], login, verify or live [gpt-model].",
       );
     process.exitCode = 1;
   });

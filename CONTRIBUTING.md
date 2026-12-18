@@ -11,6 +11,7 @@ Check Node.js 24.14+ compatibility with `node --test *.test.mts` and `node launc
 
 | File | Responsibility |
 | --- | --- |
+| `herdr.mts`, `herdr/` | Optional Herdr dispatch, coordinator skills and worker checks |
 | `compat.mts` | Local diagnostics, approval and isolated configuration |
 | `launch.mts` | Command parsing, environment isolation and CLI startup |
 | `adapter.mts` | Message translation, loopback requests and stream validation |
