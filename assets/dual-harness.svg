@@ -1,52 +1,87 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 430" width="1200" height="430" role="img" aria-labelledby="title desc">
-<title id="title">Dual Harness</title>
-<desc id="desc">Two commands light up separate tracks from Claude Code to ChatGPT or Claude. Only one route is active at a time.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="372" viewBox="0 0 1120 372" role="img" aria-labelledby="title desc">
+<title id="title">Dual Harness · Claude Code with ChatGPT or Claude</title>
+<desc id="desc">Choose dual-gpt for ChatGPT plan usage or dual-claude for Claude plan usage. Each command opens its own Claude Code session.</desc>
 <defs>
- <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1.1" fill="#394457"/></pattern>
- <radialGradient id="aurora"><stop stop-color="#1f4347"/><stop offset="1" stop-color="#0a101c" stop-opacity="0"/></radialGradient>
- <radialGradient id="ember"><stop stop-color="#4a302e"/><stop offset="1" stop-color="#0a101c" stop-opacity="0"/></radialGradient>
- <path id="top" d="M668 214h38c85 0 64-111 155-111h99"/>
- <path id="bottom" d="M668 214h38c85 0 64 111 155 111h99"/>
- <clipPath id="clip"><rect width="1200" height="430" rx="24"/></clipPath>
- <style>
- text{font-family:'Segoe UI',Arial,sans-serif;fill:#eef4ff}
- .mono{font-family:Consolas,'Liberation Mono',monospace}
- .mint{fill:#75f5cf}.coral{fill:#ff9c76}
- .rail{fill:none;stroke-width:3;stroke-linecap:round}
- .a,.b{animation:light 8s infinite}.b{animation-delay:-4s}
- .pulse{stroke-dasharray:16 320;animation:run 2s linear infinite}
- @keyframes run{from{stroke-dashoffset:16}to{stroke-dashoffset:-320}}
- @keyframes light{0%,44%,100%{opacity:1}49%,95%{opacity:.24}}
- .cursor{animation:blink 1s steps(2,end) infinite}
- @keyframes blink{50%{opacity:.15}}
- @media(prefers-reduced-motion:reduce){.pulse,.a,.b,.cursor{animation:none}}
- </style>
+  <clipPath id="canvas"><rect width="100%" height="100%" rx="26"/></clipPath>
+  <radialGradient id="a"><stop stop-color="#126957" stop-opacity=".45"/><stop offset="1" stop-color="#126957" stop-opacity="0"/></radialGradient>
+  <radialGradient id="b"><stop stop-color="#a85233" stop-opacity=".35"/><stop offset="1" stop-color="#a85233" stop-opacity="0"/></radialGradient>
+  <pattern id="grid" width="26" height="26" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1.15" fill="#c5dedc" opacity=".18"/></pattern>
+  <linearGradient id="glass" x2=".4" y2="1"><stop stop-color="#1d2934"/><stop offset="1" stop-color="#101720"/></linearGradient>
+  <style>
+    text{font-family:'Segoe UI',Arial,sans-serif;fill:#f7fafc}
+    .terminal{font-family:Consolas,'Liberation Mono',monospace}
+    .packet{stroke-dasharray:8 112;stroke-linecap:round}
+    @media (prefers-reduced-motion:no-preference){
+      .packet{animation:send 2.4s linear infinite}
+      .light{animation:light 6s infinite}
+      .second{animation-delay:-3s}
+      .cursor{animation:blink 1.2s step-end infinite}
+    }
+    @keyframes send{to{stroke-dashoffset:-120}}
+    @keyframes light{0%,40%,100%{opacity:1}50%,90%{opacity:.09}}
+    @keyframes blink{50%{opacity:0}}
+  </style>
 </defs>
-<g clip-path="url(#clip)">
- <rect width="1200" height="430" fill="#0a101c"/>
- <ellipse cx="968" cy="60" rx="460" ry="270" fill="url(#aurora)"/>
- <ellipse cx="995" cy="390" rx="465" ry="250" fill="url(#ember)"/>
- <rect x="525" width="675" height="430" fill="url(#dots)" opacity=".7"/>
- <g transform="translate(62 59)" fill="none" stroke-width="7" stroke-linecap="round"><path d="M3 33 26 10h25" stroke="#75f5cf"/><path d="M3 10h12m15 23h21" stroke="#ff9c76"/></g>
- <text x="136" y="87" class="mono" style="font-size:19px;letter-spacing:3px;fill:#abbdd2">LOCAL  /  CLI</text>
- <text x="56" y="193" style="font-size:86px;font-weight:700;letter-spacing:-4px">Dual Harness</text>
- <text x="62" y="246" style="font-size:30px;fill:#bfd0e3">One terminal. Two subscriptions.</text>
- <g transform="translate(62 300)">
-  <rect width="213" height="61" rx="12" fill="#0e2428" stroke="#28534e"/>
-  <rect x="231" width="246" height="61" rx="12" fill="#291f22" stroke="#654235"/>
-  <text class="mono mint" x="19" y="39" font-size="25">› dual-gpt</text>
-  <text class="mono coral" x="249" y="39" font-size="25">› dual-claude</text>
-  <g class="a"><rect class="cursor" x="175" y="19" width="12" height="25" fill="#75f5cf"/></g>
-  <g class="b"><rect class="cursor" x="446" y="19" width="12" height="25" fill="#ff9c76"/></g>
- </g>
- <g class="rail" stroke="#455465"><use href="#top"/><use href="#bottom"/></g>
- <g class="a"><use href="#top" stroke="#55eec6" class="rail"/><use href="#top" class="rail pulse" stroke="white" style="stroke-width:7"/>
- <rect x="938" y="59" width="209" height="88" rx="18" stroke="#75f5cf" stroke-width="2" fill="#0e2428"/></g>
- <g class="b"><use href="#bottom" stroke="#ff9c76" class="rail"/><use href="#bottom" class="rail pulse" stroke="white" style="stroke-width:7"/>
- <rect x="938" y="281" width="209" height="88" rx="18" stroke="#ff9c76" stroke-width="2" fill="#291f22"/></g>
- <text x="1042" y="114" text-anchor="middle" class="mint" font-size="33" font-weight="600">ChatGPT</text>
- <text x="1042" y="336" text-anchor="middle" class="coral" font-size="33" font-weight="600">Claude</text>
- <rect x="591" y="166" width="98" height="96" rx="22" fill="#151e2e" stroke="#7b8da5" stroke-width="2"/>
- <path d="m615 198 16 16-16 16m24 0h23" fill="none" stroke="#eef4ff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
- <text x="640" y="296" font-size="22" text-anchor="middle" font-weight="600">Claude Code</text>
+<g clip-path="url(#canvas)">
+<rect width="100%" height="100%" fill="#080e16"/>
+<ellipse cx="840" cy="45" rx="490" ry="300" fill="url(#a)"/>
+<ellipse cx="1010" cy="372" rx="440" ry="270" fill="url(#b)"/>
+<rect width="100%" height="100%" fill="url(#grid)"/>
+<path d="M-20 280 Q170 167 380 334 T1150 314" fill="none" stroke="#83b5c9" opacity=".1"/>
+<path d="M-20 289 Q170 175 380 342 T1150 324" fill="none" stroke="#83b5c9" opacity=".1"/>
+<path d="M-20 298 Q170 183 380 350 T1150 334" fill="none" stroke="#83b5c9" opacity=".1"/>
+<path d="M-20 307 Q170 191 380 358 T1150 344" fill="none" stroke="#83b5c9" opacity=".1"/>
+<path d="M-20 316 Q170 199 380 366 T1150 354" fill="none" stroke="#83b5c9" opacity=".1"/>
+<path d="M-20 325 Q170 207 380 374 T1150 364" fill="none" stroke="#83b5c9" opacity=".1"/>
+<path d="M-20 334 Q170 215 380 382 T1150 374" fill="none" stroke="#83b5c9" opacity=".1"/>
+<path d="M-20 343 Q170 223 380 390 T1150 384" fill="none" stroke="#83b5c9" opacity=".1"/>
+<path d="M-20 352 Q170 231 380 398 T1150 394" fill="none" stroke="#83b5c9" opacity=".1"/>
+<path d="M-20 361 Q170 239 380 406 T1150 404" fill="none" stroke="#83b5c9" opacity=".1"/>
+<path d="M-20 370 Q170 247 380 414 T1150 414" fill="none" stroke="#83b5c9" opacity=".1"/>
+<path d="M-20 379 Q170 255 380 422 T1150 424" fill="none" stroke="#83b5c9" opacity=".1"/>
+<path d="M-20 388 Q170 263 380 430 T1150 434" fill="none" stroke="#83b5c9" opacity=".1"/>
+<path d="M-20 397 Q170 271 380 438 T1150 444" fill="none" stroke="#83b5c9" opacity=".1"/>
+<path d="M-20 406 Q170 279 380 446 T1150 454" fill="none" stroke="#83b5c9" opacity=".1"/>
+<path d="M-20 415 Q170 287 380 454 T1150 464" fill="none" stroke="#83b5c9" opacity=".1"/>
+<path d="M-20 424 Q170 295 380 462 T1150 474" fill="none" stroke="#83b5c9" opacity=".1"/>
+<g transform="translate(54 44)">
+<rect y="9" width="536" height="284" rx="22" fill="#020709" opacity=".48"/>
+<rect width="536" height="284" rx="22" fill="url(#glass)" stroke="#42515e" stroke-width="2"/>
+<g transform="translate(32 29)" fill="none" stroke-linecap="round" stroke-width="6">
+<path d="m0 0 12 12L0 24" stroke="#6af4c3"/><path d="m17 0 12 12-12 12" stroke="#ffa37c"/>
+</g>
+<text x="81" y="50" font-weight="700" font-size="26">Claude Code</text>
+<text x="501" y="48" text-anchor="end" font-size="17" font-weight="600" letter-spacing="2" style="fill:#b3c4d5">DUAL HARNESS</text>
+<path d="M0 81H536" stroke="#3b4955"/>
+<g transform="translate(23 100)">
+<rect class="light " width="490" height="72" rx="11" fill="#6af4c3" fill-opacity=".08" stroke="#6af4c3" stroke-opacity=".42"/>
+<text class="terminal" x="20" y="48" font-size="36" font-weight="bold"><tspan style="fill:#6af4c3">$ </tspan>dual-gpt</text>
+<g class="light "><rect class="cursor" x="264" y="19" width="15" height="34" fill="#6af4c3"/></g>
+<circle cx="457" cy="36" r="6" fill="#6af4c3"/>
+</g>
+<g transform="translate(23 186)">
+<rect class="light second" width="490" height="72" rx="11" fill="#ffa37c" fill-opacity=".08" stroke="#ffa37c" stroke-opacity=".42"/>
+<text class="terminal" x="20" y="48" font-size="36" font-weight="bold"><tspan style="fill:#ffa37c">$ </tspan>dual-claude</text>
+<g class="light second"><rect class="cursor" x="330" y="19" width="15" height="34" fill="#ffa37c"/></g>
+<circle cx="457" cy="36" r="6" fill="#ffa37c"/>
+</g>
+</g>
+<g stroke="#6af4c3" fill="none">
+<path d="M590 180 C680 180 665 108 757 108" stroke-width="3" opacity=".45"/>
+<g class="light "><path d="M590 180 C680 180 665 108 757 108" stroke-width="14" opacity=".11"/><path d="M590 180 C680 180 665 108 757 108" class="packet" pathLength="120" stroke-width="6"/></g>
+</g>
+<g transform="translate(757 44)">
+<rect width="310" height="128" rx="20" fill="#102b28" stroke="#6af4c3" stroke-opacity=".42" stroke-width="2"/>
+<rect class="light " width="310" height="128" rx="20" fill="none" stroke="#6af4c3" stroke-width="3"/>
+<text x="155" y="57" text-anchor="middle" font-size="37" font-weight="700" style="fill:#6af4c3">ChatGPT</text>
+<text x="155" y="96" text-anchor="middle" font-size="25">Plan quota</text></g>
+<g stroke="#ffa37c" fill="none">
+<path d="M590 266 C680 266 665 264 757 264" stroke-width="3" opacity=".45"/>
+<g class="light second"><path d="M590 266 C680 266 665 264 757 264" stroke-width="14" opacity=".11"/><path d="M590 266 C680 266 665 264 757 264" class="packet" pathLength="120" stroke-width="6"/></g>
+</g>
+<g transform="translate(757 200)">
+<rect width="310" height="128" rx="20" fill="#302024" stroke="#ffa37c" stroke-opacity=".42" stroke-width="2"/>
+<rect class="light second" width="310" height="128" rx="20" fill="none" stroke="#ffa37c" stroke-width="3"/>
+<text x="155" y="57" text-anchor="middle" font-size="37" font-weight="700" style="fill:#ffa37c">Claude</text>
+<text x="155" y="96" text-anchor="middle" font-size="25">Plan quota</text></g>
 </g></svg>

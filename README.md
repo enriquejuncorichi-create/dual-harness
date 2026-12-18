@@ -1,22 +1,33 @@
-![Dual Harness animated routing diagram. The dual-gpt and dual-claude commands light up separate paths from Claude Code to ChatGPT and Claude.](assets/dual-harness.svg)
+# Use your ChatGPT subscription in Claude Code
 
-# Dual Harness · Use ChatGPT and Claude in Claude Code
+**Run GPT in Claude Code using the included quota on your eligible ChatGPT Plus or Pro plan.** Dual Harness is an open-source launcher that lets you sign in with ChatGPT and keep Claude Code’s terminal, tools and agent loop. You don’t need an OpenAI API key or the Codex CLI.
 
-**Keep the Claude Code terminal you know. Choose the model provider when you open it.** Dual Harness is an open-source CLI for developers with an eligible ChatGPT plan, a Claude subscription, or both.
+[**Get started ↓**](#quick-start)　·　[Which quota do I use?](#which-quota-do-i-use)　·　[How it works](#how-routing-works)　·　[Herdr workers](#herdr-workers)
 
-[Quick start](#quick-start) · [Herdr workers](#herdr-workers) · [How routing works](#how-routing-works) · [Privacy and billing](#privacy-and-billing) · [Contribute](CONTRIBUTING.md) · [MIT licence](LICENSE)
+<picture>
+  <source media="(max-width: 600px)" srcset="assets/dual-harness-mobile.svg">
+  <img src="assets/dual-harness.svg" width="100%" alt="Dual Harness in Claude Code. Run dual-gpt to use ChatGPT plan quota or dual-claude to use Claude plan quota.">
+</picture>
 
-| In your project | What opens | Sign-in |
+**Reached your Claude limit while you still have ChatGPT quota?** Open a new terminal in the same project and run `dual-gpt`. GPT can work on the same files. Your Claude conversation stays separate, so give GPT a short handover. You decide when to switch back.
+
+## Which quota do I use?
+
+| After setup, run | Claude Code runs with | Usage counts towards |
 | --- | --- | --- |
-| `dual-gpt` | Claude Code with a GPT model you select | Sign in with ChatGPT |
-| `dual-claude` | Claude Code with Claude | Claude Pro or Max |
+| [`dual-gpt`](#start-claude-code-with-chatgpt) | A GPT model from your account | Your eligible ChatGPT plan |
+| [`dual-claude`](#start-claude-code-with-claude) | Claude via its native connection | Your Claude Pro or Max plan |
 
-Run them side by side. Each terminal keeps its own conversation. A failed request stops on the selected route. There is **no automatic provider fallback**.
+Use either command on its own or run both in separate terminals. **No automatic fallback.** If one provider refuses a request, Dual Harness never retries it with the other.
 
-> [!NOTE]
-> Experimental software for Windows, Linux, WSL and macOS. No API key or Codex CLI is required. Provider eligibility and usage limits apply. Review the [billing and privacy notes](#privacy-and-billing) before your first prompt.
+> [!IMPORTANT]
+> **Want to use included quota only?** In ChatGPT Settings → Usage, check the allowance for Dual Harness OSS and turn off credit use for the app. For Claude, turn off extra usage. Dual Harness cannot enforce a spending cap. [Privacy and billing](#privacy-and-billing) · [OpenAI’s guide to Sign in with ChatGPT](https://developers.openai.com/cookbook/articles/sign-in-with-chatgpt)
 
 ## Quick start
+
+Experimental · Windows, Linux, WSL and macOS · [MIT licence](LICENSE) · [Contribute](CONTRIBUTING.md)
+
+Install the launcher once, sign in from the cloned folder, then run the command you want in your own project. [Jump to ChatGPT sign-in](#start-claude-code-with-chatgpt) if you’ve already installed it.
 
 **Windows** — Use PowerShell, Git for Windows, [Bun](https://bun.sh/) (tested with 1.4.2) and [Claude Code](https://code.claude.com/docs/en/setup) installed at `%USERPROFILE%\.local\bin\claude.exe`. Node.js 24.14 or newer also works. There are no package dependencies to install.
 
@@ -142,6 +153,18 @@ The bridge sorts tools by name to stabilise repeated prompt prefixes and reports
 - **Permissions still matter.** GPT launches warn that Anthropic’s Auto Mode safety check is unavailable through the bridge and actions may require manual approval. The public launcher doesn't enable permission bypass. Managed settings, shell commands and other tools can make their own network requests.
 
 ## Troubleshooting
+
+### Can I use GPT in Claude Code without buying API credits?
+
+Yes, if your ChatGPT account offers included usage for this connection. Sign in with ChatGPT and check the allowance available to Dual Harness OSS. A subscription alone doesn’t guarantee access to every model. Check [billing settings](#privacy-and-billing) before you start.
+
+### Does this run Codex inside Claude Code?
+
+No. Claude Code runs the agent loop and handles tool permissions. A local bridge translates requests for GPT. You can use `/model` to choose another available GPT model. To switch providers, open a separate session.
+
+### Can I keep my hooks, skills and MCP servers?
+
+Both commands load [reviewed project guards](#review-repository-guards). GPT mode uses a separate profile. Run `dual-doctor` to see which personal settings and tools you can import. Anthropic’s Auto Mode check is unavailable through the GPT bridge, so some actions need manual approval.
 
 <details>
 <summary>Why does Claude Code show an API billing label in GPT mode?</summary>
