@@ -1,0 +1,14 @@
+node_modules/
+.env*
+.claude*
+.dual-harness*/
+*.dpapi
+*.sqlite*
+*.jsonl
+*.log
+registration.json
+host-id*
+*.pem
+*.key
+*.zip
+.DS_Store

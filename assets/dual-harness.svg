@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 430" width="1200" height="430" role="img" aria-labelledby="title desc">
+<title id="title">Dual Harness</title>
+<desc id="desc">Two commands light up separate tracks from Claude Code to ChatGPT or Claude. Only one route is active at a time.</desc>
+<defs>
+ <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1.1" fill="#394457"/></pattern>
+ <radialGradient id="aurora"><stop stop-color="#1f4347"/><stop offset="1" stop-color="#0a101c" stop-opacity="0"/></radialGradient>
+ <radialGradient id="ember"><stop stop-color="#4a302e"/><stop offset="1" stop-color="#0a101c" stop-opacity="0"/></radialGradient>
+ <path id="top" d="M668 214h38c85 0 64-111 155-111h99"/>
+ <path id="bottom" d="M668 214h38c85 0 64 111 155 111h99"/>
+ <clipPath id="clip"><rect width="1200" height="430" rx="24"/></clipPath>
+ <style>
+ text{font-family:'Segoe UI',Arial,sans-serif;fill:#eef4ff}
+ .mono{font-family:Consolas,'Liberation Mono',monospace}
+ .mint{fill:#75f5cf}.coral{fill:#ff9c76}
+ .rail{fill:none;stroke-width:3;stroke-linecap:round}
+ .a,.b{animation:light 8s infinite}.b{animation-delay:-4s}
+ .pulse{stroke-dasharray:16 320;animation:run 2s linear infinite}
+ @keyframes run{from{stroke-dashoffset:16}to{stroke-dashoffset:-320}}
+ @keyframes light{0%,44%,100%{opacity:1}49%,95%{opacity:.24}}
+ .cursor{animation:blink 1s steps(2,end) infinite}
+ @keyframes blink{50%{opacity:.15}}
+ @media(prefers-reduced-motion:reduce){.pulse,.a,.b,.cursor{animation:none}}
+ </style>
+</defs>
+<g clip-path="url(#clip)">
+ <rect width="1200" height="430" fill="#0a101c"/>
+ <ellipse cx="968" cy="60" rx="460" ry="270" fill="url(#aurora)"/>
+ <ellipse cx="995" cy="390" rx="465" ry="250" fill="url(#ember)"/>
+ <rect x="525" width="675" height="430" fill="url(#dots)" opacity=".7"/>
+ <g transform="translate(62 59)" fill="none" stroke-width="7" stroke-linecap="round"><path d="M3 33 26 10h25" stroke="#75f5cf"/><path d="M3 10h12m15 23h21" stroke="#ff9c76"/></g>
+ <text x="136" y="87" class="mono" style="font-size:19px;letter-spacing:3px;fill:#abbdd2">WINDOWS  /  CLI</text>
+ <text x="56" y="193" style="font-size:86px;font-weight:700;letter-spacing:-4px">Dual Harness</text>
+ <text x="62" y="246" style="font-size:30px;fill:#bfd0e3">One terminal. Two subscriptions.</text>
+ <g transform="translate(62 300)">
+  <rect width="213" height="61" rx="12" fill="#0e2428" stroke="#28534e"/>
+  <rect x="231" width="246" height="61" rx="12" fill="#291f22" stroke="#654235"/>
+  <text class="mono mint" x="19" y="39" font-size="25">› dual-gpt</text>
+  <text class="mono coral" x="249" y="39" font-size="25">› dual-claude</text>
+  <g class="a"><rect class="cursor" x="175" y="19" width="12" height="25" fill="#75f5cf"/></g>
+  <g class="b"><rect class="cursor" x="446" y="19" width="12" height="25" fill="#ff9c76"/></g>
+ </g>
+ <g class="rail" stroke="#455465"><use href="#top"/><use href="#bottom"/></g>
+ <g class="a"><use href="#top" stroke="#55eec6" class="rail"/><use href="#top" class="rail pulse" stroke="white" style="stroke-width:7"/>
+ <rect x="938" y="59" width="209" height="88" rx="18" stroke="#75f5cf" stroke-width="2" fill="#0e2428"/></g>
+ <g class="b"><use href="#bottom" stroke="#ff9c76" class="rail"/><use href="#bottom" class="rail pulse" stroke="white" style="stroke-width:7"/>
+ <rect x="938" y="281" width="209" height="88" rx="18" stroke="#ff9c76" stroke-width="2" fill="#291f22"/></g>
+ <text x="1042" y="114" text-anchor="middle" class="mint" font-size="33" font-weight="600">ChatGPT</text>
+ <text x="1042" y="336" text-anchor="middle" class="coral" font-size="33" font-weight="600">Claude</text>
+ <rect x="591" y="166" width="98" height="96" rx="22" fill="#151e2e" stroke="#7b8da5" stroke-width="2"/>
+ <path d="m615 198 16 16-16 16m24 0h23" fill="none" stroke="#eef4ff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+ <text x="640" y="296" font-size="22" text-anchor="middle" font-weight="600">Claude Code</text>
+</g></svg>
