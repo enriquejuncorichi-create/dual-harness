@@ -1,8 +1,15 @@
 import { spawnSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline/promises";
+import { prepare, settings as loadSettings } from "./compat.mts";
 import { allowance } from "./session.mts";
-import { existsSync, readFileSync, mkdirSync, mkdtempSync } from "node:fs";
+import {
+  existsSync,
+  rmSync,
+  readFileSync,
+  mkdirSync,
+  mkdtempSync,
+} from "node:fs";
 import { join, resolve } from "node:path";
 import { homedir, tmpdir } from "node:os";
 import { bridge } from "./adapter.mts";
@@ -17,7 +24,7 @@ export function profile(
   const env: NodeJS.ProcessEnv = {};
   for (const [k, v] of Object.entries(source)) {
     if (
-      /^(path|pathext|systemroot|windir|comspec|temp|tmp|userprofile|username|appdata|localappdata|programdata|programfiles(\(x86\))?|homedrive|homepath|term|term_program|lang|colorterm|processor_architecture|number_of_processors)$/i.test(
+      /^(path|pathext|systemroot|windir|comspec|temp|tmp|userprofile|username|appdata|localappdata|programdata|programfiles(\(x86\))?|homedrive|homepath|home|user|shell|tmpdir|lc_all|lc_ctype|term|term_program|lang|colorterm|processor_architecture|number_of_processors)$/i.test(
         k,
       )
     )
@@ -207,6 +214,8 @@ export function parseArgs(input: string[]) {
     ["--resume", "--continue"].includes(args[0])
   )
     history.push(args.shift()!);
+  if (mode === "claude" && args[0] === "--remote-control")
+    history.push(args.shift()!);
   const model = args.shift();
   if (
     args.length ||
@@ -245,7 +254,7 @@ export function checkProfile(dir: string) {
 async function main() {
   const { mode, model, history } = parseArgs(process.argv.slice(2));
   const home = join(homedir(), ".dual-harness-oss");
-  mkdirSync(home, { recursive: true });
+  mkdirSync(home, { recursive: true, mode: 0o700 });
   const quota = allowance(join(home, "openai"));
   if (mode === "gpt" || mode === "live") {
     const state = quota.read();
@@ -285,13 +294,22 @@ async function main() {
     : nativeClaude
       ? join(homedir(), ".claude")
       : join(home, "gpt");
-  const exe = join(homedir(), ".local", "bin", "claude.exe");
+  const exe = join(
+    homedir(),
+    ".local",
+    "bin",
+    process.platform === "win32" ? "claude.exe" : "claude",
+  );
   if (!existsSync(exe)) {
     console.error("Cannot access native Claude Code at", exe);
     throw Error("missing");
   }
-  mkdirSync(dir, { recursive: true });
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
   if (!nativeClaude) checkProfile(dir);
+  if (mode === "gpt")
+    console.log(
+      "Project settings and plugins excluded. Check safeguards with dual-doctor.",
+    );
   const settings = join(dir, "settings.json");
   const allowed = [
     "theme",
@@ -306,7 +324,7 @@ async function main() {
     "skillOverrides",
   ];
   if (!nativeClaude && existsSync(settings)) {
-    const parsed = JSON.parse(readFileSync(settings, "utf8"));
+    const parsed = loadSettings(settings);
     if (
       Object.keys(parsed).some((k) =>
         k === "model"
@@ -322,15 +340,13 @@ async function main() {
       throw Error("unexpected profile settings");
   }
   const shared = join(homedir(), ".claude", "settings.json");
-  const mainSettings = existsSync(shared)
-    ? JSON.parse(readFileSync(shared, "utf8"))
-    : {};
+  const mainSettings = loadSettings(shared);
   const defaults = preferences(mainSettings);
   if (
     nativeClaude &&
     (mainSettings.apiKeyHelper ||
       Object.keys(mainSettings.env ?? {}).some((key) =>
-        /^(ANTHROPIC_|CLAUDE_CODE_USE_(BEDROCK|VERTEX|FOUNDRY)|CLAUDE_CODE_OAUTH_TOKEN)/i.test(
+        /^(ANTHROPIC_|CLAUDE_CODE_USE_(BEDROCK|VERTEX|FOUNDRY)|CLAUDE_CODE_OAUTH_TOKEN|OPENAI_|HTTP_PROXY|HTTPS_PROXY|ALL_PROXY|NODE_OPTIONS|NODE_EXTRA_CA_CERTS|CLAUDE_CONFIG_DIR)/i.test(
           key,
         ),
       ))
@@ -375,66 +391,72 @@ async function main() {
   }
   let session: Awaited<ReturnType<typeof login>> | undefined;
   if (mode !== "claude") {
-    const probeHome = isolated ? dir : home;
-    const run: Probe = async (probe, prompt) => {
-      const child = spawn(
-        exe,
-        [
-          ...args.slice(0, 3),
-          "--session-id",
-          randomUUID(),
-          "--settings",
-          JSON.stringify(defaults),
-          "--print",
-          "--no-session-persistence",
-          "--tools",
-          "",
-          "--output-format",
-          "text",
-          prompt,
-        ],
-        {
-          env: profile(isolated ? probeHome : dir, probe),
-          cwd: probeHome,
-          windowsHide: true,
-          stdio: ["ignore", "pipe", "ignore"],
-          timeout: mode === "live" ? 120000 : 45000,
-        },
-      );
-      let output = "";
-      child.stdout.setEncoding("utf8");
-      child.stdout.on("data", (part: string) => {
-        output += part;
-      });
-      return new Promise<{ code: number | null; output: string }>(
-        (resolveProbe, reject) => {
-          child.once("error", reject);
-          child.once("close", (code) => resolveProbe({ code, output }));
-        },
-      );
-    };
-    diagnosticStage = "Native Claude routing and refusal checks";
-    await verifyRoute(run);
-    console.log(
-      "Local Claude Code routing and refusal checks passed. Billing and network isolation still require live verification.",
-    );
-    if (mode === "verify") return;
-    diagnosticStage = "ChatGPT sign-in, protected storage or model selection";
-    session = await login(join(home, "openai"), model);
-    if (mode === "live") {
-      diagnosticStage = "Live GPT inference and Claude response check";
-      const evidence = await liveCheck(
-        run,
-        session.model,
-        await session.token(),
-        fetch,
-        guard,
-      );
-      console.log("GPT round trip passed", evidence);
+    const probeHome = isolated
+      ? dir
+      : mkdtempSync(join(tmpdir(), "dual-probe-"));
+    try {
+      const run: Probe = async (probe, prompt) => {
+        const child = spawn(
+          exe,
+          [
+            ...args.slice(0, 3),
+            "--session-id",
+            randomUUID(),
+            "--settings",
+            JSON.stringify(defaults),
+            "--print",
+            "--no-session-persistence",
+            "--tools",
+            "",
+            "--output-format",
+            "text",
+            prompt,
+          ],
+          {
+            env: profile(probeHome, probe),
+            cwd: probeHome,
+            windowsHide: true,
+            stdio: ["ignore", "pipe", "ignore"],
+            timeout: mode === "live" ? 120000 : 45000,
+          },
+        );
+        let output = "";
+        child.stdout.setEncoding("utf8");
+        child.stdout.on("data", (part: string) => {
+          output += part;
+        });
+        return new Promise<{ code: number | null; output: string }>(
+          (resolveProbe, reject) => {
+            child.once("error", reject);
+            child.once("close", (code) => resolveProbe({ code, output }));
+          },
+        );
+      };
+      diagnosticStage = "Native Claude routing and refusal checks";
+      await verifyRoute(run);
       console.log(
-        "Check ChatGPT app usage for Dual Harness OSS. Billing and direct network connections remain unverified.",
+        "Local Claude Code routing and refusal checks passed. Billing and network isolation still require live verification.",
       );
-      return;
+      if (mode === "verify") return;
+      diagnosticStage = "ChatGPT sign-in, protected storage or model selection";
+      session = await login(join(home, "openai"), model);
+      if (mode === "live") {
+        diagnosticStage = "Live GPT inference and Claude response check";
+        const evidence = await liveCheck(
+          run,
+          session.model,
+          await session.token(),
+          fetch,
+          guard,
+        );
+        console.log("GPT round trip passed", evidence);
+        console.log(
+          "Check ChatGPT app usage for Dual Harness OSS. Billing and direct network connections remain unverified.",
+        );
+        return;
+      }
+    } finally {
+      rmSync(probeHome, { recursive: true, force: true, maxRetries: 3 });
     }
   }
   if (mode === "gpt" && !session) throw Error("No GPT login");
@@ -454,10 +476,23 @@ async function main() {
       JSON.stringify(modelAgents(session.choices)),
     );
   }
-  const route = session
-    ? await bridge(session.model, session.token, fetch, session.choices, guard)
-    : undefined;
+  const local = mode === "gpt" ? prepare() : undefined;
+  let route: Awaited<ReturnType<typeof bridge>> | undefined;
   try {
+    if (local) {
+      const idx = args.indexOf("--settings") + 1;
+      args[idx] = local.writeSettings(JSON.parse(args[idx]));
+      args.push(...local.args);
+    }
+    route = session
+      ? await bridge(
+          session.model,
+          session.token,
+          fetch,
+          session.choices,
+          guard,
+        )
+      : undefined;
     console.log(
       "Experimental session:",
       mode,
@@ -465,9 +500,13 @@ async function main() {
       " | Live isolation unverified",
     );
     const interactiveEnv = { ...profile(configDir, route), ...display?.env };
+    if (mode === "claude" && history.includes("--remote-control")) {
+      delete interactiveEnv.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC;
+      interactiveEnv.DISABLE_TELEMETRY = "1";
+    }
     const cwd = fromHome ? join(home, "workspace") : process.cwd();
     if (fromHome) {
-      mkdirSync(cwd, { recursive: true });
+      mkdirSync(cwd, { recursive: true, mode: 0o700 });
       console.log(
         "Using a separate workspace to avoid loading home-folder hooks:",
         cwd,
@@ -484,6 +523,7 @@ async function main() {
     });
   } finally {
     route?.close();
+    local?.close();
   }
 }
 if (import.meta.main)
@@ -495,7 +535,7 @@ if (import.meta.main)
       );
     } else
       console.error(
-        "Use bun launch.mts gpt [--resume | --continue] [gpt-model] or claude [--resume | --continue], login, verify or live [gpt-model].",
+        "Use bun launch.mts gpt [--resume | --continue] [gpt-model] or claude [--resume | --continue] [--remote-control], login, verify or live [gpt-model].",
       );
     process.exitCode = 1;
   });

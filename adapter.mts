@@ -1,5 +1,10 @@
 import { createServer, type Server } from "node:http";
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import {
+  timingSafeEqual,
+  createHash,
+  randomBytes,
+  randomUUID,
+} from "node:crypto";
 
 type Dict = Record<string, unknown>;
 function object(value: unknown): Dict {
@@ -98,6 +103,10 @@ export function translate(body: Dict, model: string) {
       strict: false,
     };
   });
+  // Keep repeated tool prefixes stable even if discovery order changes.
+  tools.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  if (tools.some((t, i) => i > 0 && tools[i - 1].name === t.name))
+    throw Error("duplicate tool");
   const input: Dict[] = [];
   for (const m of list(body.messages)) {
     // Claude Code can interleave system reminders. Keep their position in history.
@@ -200,16 +209,27 @@ export async function completed(
   preview?: (text: string) => void,
 ) {
   if (!response.body) throw Error("empty");
-  let pending = "";
+  const fragments: string[] = [];
+  let length = 0;
   const decoder = new TextDecoder();
   let firstMessage: string | undefined;
   let skipPreview = false;
   for await (const bytes of response.body) {
-    pending += decoder.decode(bytes, { stream: true });
-    let end;
-    while ((end = pending.indexOf("\n")) >= 0) {
-      const line = pending.slice(0, end).trim();
-      pending = pending.slice(end + 1);
+    const chunk = decoder.decode(bytes, { stream: true });
+    let start = 0;
+    while (start < chunk.length) {
+      const end = chunk.indexOf("\n", start);
+      const part = chunk.slice(start, end < 0 ? undefined : end);
+      length += part.length;
+      if (length > 32 * 1024 * 1024) throw Error("oversized SSE event");
+      if (end < 0) {
+        fragments.push(part);
+        break;
+      }
+      const line = (fragments.length ? fragments.join("") + part : part).trim();
+      fragments.length = 0;
+      length = 0;
+      start = end + 1;
       if (!line.startsWith("data:")) continue;
       const event = object(JSON.parse(line.slice(5)));
       if (isPlanLimit(event) || isPlanLimit(event.response))
@@ -378,6 +398,7 @@ export async function bridge(
   )
     throw Error("Invalid GPT catalogue");
   const key = randomBytes(32).toString("hex");
+  const expected = Buffer.from("Bearer " + key);
   const failures = new Map<
     string,
     { status: number; until: number; detail?: string }
@@ -415,7 +436,12 @@ export async function bridge(
             },
           }),
         );
-    if (req.headers.authorization !== "Bearer " + key || req.headers.origin)
+    const supplied = Buffer.from(req.headers.authorization ?? "");
+    if (
+      req.headers.origin !== undefined ||
+      supplied.length !== expected.length ||
+      !timingSafeEqual(supplied, expected)
+    )
       return fail(403);
     if (req.method !== "POST" || req.url?.split("?")[0] !== "/v1/messages")
       return fail(404);

@@ -1,6 +1,12 @@
 import { spawnSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
 import {
+  randomBytes,
+  createCipheriv,
+  createDecipheriv,
+  randomUUID,
+} from "node:crypto";
+import {
+  lstatSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -35,28 +41,86 @@ type Handlers = {
 
 // Only the pipe carries material for Windows DPAPI. No tokens on command lines,
 // in child environments, temporary plaintext files or diagnostic output.
-export function protect(bytes: Buffer, operation: "Protect" | "Unprotect") {
-  if (process.platform !== "win32")
-    throw Error("Windows account protection required");
+export function protect(
+  bytes: Buffer,
+  operation: "Protect" | "Unprotect",
+  home: string,
+) {
+  if (process.platform !== "win32") {
+    const path = join(home, "session.key");
+    const secure = (p: string, dir = false) => {
+      const s = lstatSync(p);
+      if (
+        s.uid !== process.getuid?.() ||
+        s.mode & 0o077 ||
+        !(dir ? s.isDirectory() : s.isFile() && s.nlink === 1)
+      )
+        throw Error("Private session permissions required");
+    };
+    secure(home, true);
+    if (operation === "Protect" && !existsSync(path))
+      writeFileSync(path, randomBytes(32), { mode: 0o600, flag: "wx" });
+    secure(path);
+    const key = readFileSync(path);
+    if (operation === "Protect") {
+      const iv = randomBytes(12);
+      const cipher = createCipheriv("aes-256-gcm", key, iv);
+      const encrypted = Buffer.concat([cipher.update(bytes), cipher.final()]);
+      return Buffer.concat([
+        Buffer.from("DH1"),
+        iv,
+        cipher.getAuthTag(),
+        encrypted,
+      ]);
+    }
+    try {
+      if (bytes.subarray(0, 3).toString() !== "DH1") throw Error("version");
+      const cipher = createDecipheriv(
+        "aes-256-gcm",
+        key,
+        bytes.subarray(3, 15),
+      );
+      cipher.setAuthTag(bytes.subarray(15, 31));
+      return Buffer.concat([cipher.update(bytes.subarray(31)), cipher.final()]);
+    } catch {
+      throw Error("Session protection failed");
+    }
+  }
   const system = process.env.SystemRoot ?? "C:\\Windows";
+  const modern = join(
+    system,
+    "..",
+    "Program Files",
+    "PowerShell",
+    "7",
+    "pwsh.exe",
+  );
+  const useModern = existsSync(modern);
   const script = `$ErrorActionPreference='Stop'
-    Add-Type -AssemblyName System.Security
-    $data=[Convert]::FromBase64String([Console]::In.ReadToEnd())
+    ${useModern ? "" : "Add-Type -AssemblyName System.Security"}
+    $data=[Convert]::FromBase64String([Console]::In.ReadLine())
     $result=[Security.Cryptography.ProtectedData]::${operation}($data,$null,[Security.Cryptography.DataProtectionScope]::CurrentUser)
     [Console]::Out.Write([Convert]::ToBase64String($result))`;
   const result = spawnSync(
-    join(system, "System32", "WindowsPowerShell", "v1.0", "powershell.exe"),
+    useModern
+      ? modern
+      : join(system, "System32", "WindowsPowerShell", "v1.0", "powershell.exe"),
     ["-NoLogo", "-NonInteractive", "-NoProfile", "-Command", script],
     {
       cwd: system,
-      input: bytes.toString("base64"),
+      // A newline frames the grant even when a child inherits a pipe handle.
+      input: bytes.toString("base64") + "\n",
       encoding: "utf8",
       windowsHide: true,
-      timeout: 15000,
+      timeout: 30000,
       env: {
+        POWERSHELL_TELEMETRY_OPTOUT: "1",
+        POWERSHELL_UPDATECHECK: "Off",
         SystemRoot: system,
         windir: system,
         USERPROFILE: process.env.USERPROFILE,
+        TEMP: process.env.TEMP,
+        TMP: process.env.TMP,
       },
     },
   );
@@ -68,7 +132,7 @@ export function protect(bytes: Buffer, operation: "Protect" | "Unprotect") {
 // Hold a cross-process writer lock even while waiting for the OAuth callback.
 // SQLite releases it if the owner dies. It never receives token data.
 export async function exclusive<T>(home: string, task: () => Promise<T>) {
-  mkdirSync(home, { recursive: true });
+  mkdirSync(home, { recursive: true, mode: 0o700 });
   const { DatabaseSync } = await import("node:sqlite");
   const lock = new DatabaseSync(join(home, "renewal-lock.sqlite"));
   const until = Date.now() + 230000;
@@ -186,7 +250,10 @@ function pack(
 }
 
 export function sessionStore(home: string, handlers: Handlers) {
-  const file = join(home, "session.dpapi");
+  const file = join(
+    home,
+    process.platform === "win32" ? "session.dpapi" : "session.gcm",
+  );
   const now = handlers.now ?? Date.now;
   let memory: Saved | undefined;
   let last: Buffer | undefined;
@@ -196,7 +263,7 @@ export function sessionStore(home: string, handlers: Handlers) {
     if (last?.equals(cipher)) return memory;
     if (cipher.toString("ascii", 0, 1) === "!") return;
     const saved: Saved = JSON.parse(
-      protect(cipher, "Unprotect").toString("utf8"),
+      protect(cipher, "Unprotect", home).toString("utf8"),
     );
     const registration: Registration = JSON.parse(
       readFileSync(join(home, "registration.json"), "utf8"),
@@ -213,10 +280,10 @@ export function sessionStore(home: string, handlers: Handlers) {
   };
   const write = (saved: Saved | undefined) => {
     const bytes = saved
-      ? protect(Buffer.from(JSON.stringify(saved)), "Protect")
+      ? protect(Buffer.from(JSON.stringify(saved)), "Protect", home)
       : Buffer.from("!reauthorise");
     const temp = file + "." + randomUUID();
-    writeFileSync(temp, bytes, { flag: "wx", flush: true });
+    writeFileSync(temp, bytes, { flag: "wx", mode: 0o600, flush: true });
     renameSync(temp, file);
     last = bytes;
     memory = saved;

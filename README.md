@@ -2,7 +2,7 @@
 
 # Dual Harness · Use ChatGPT and Claude in Claude Code
 
-**Keep the Claude Code terminal you know. Choose the model provider when you open it.** Dual Harness is an open-source Windows launcher for developers with an eligible ChatGPT plan, a Claude subscription, or both.
+**Keep the Claude Code terminal you know. Choose the model provider when you open it.** Dual Harness is an open-source CLI for developers with an eligible ChatGPT plan, a Claude subscription, or both.
 
 [Quick start](#quick-start) · [How routing works](#how-routing-works) · [Privacy and billing](#privacy-and-billing) · [Contribute](CONTRIBUTING.md) · [MIT licence](LICENSE)
 
@@ -14,11 +14,11 @@
 Run them side by side. Each terminal keeps its own conversation. A failed request stops on the selected route. There is **no automatic provider fallback**.
 
 > [!NOTE]
-> Experimental, independent software for Windows. No API key or Codex CLI is required. Provider eligibility and usage limits apply. Review the [billing and privacy notes](#privacy-and-billing) before your first prompt.
+> Experimental software for Windows, Linux, WSL and macOS. No API key or Codex CLI is required. Provider eligibility and usage limits apply. Review the [billing and privacy notes](#privacy-and-billing) before your first prompt.
 
 ## Quick start
 
-Use PowerShell, Git for Windows, [Bun](https://bun.sh/) (tested with 1.4.2) and [Claude Code](https://code.claude.com/docs/en/setup) installed at `%USERPROFILE%\.local\bin\claude.exe`. Node.js 24.14 or newer also works. There are no package dependencies to install.
+**Windows** — Use PowerShell, Git for Windows, [Bun](https://bun.sh/) (tested with 1.4.2) and [Claude Code](https://code.claude.com/docs/en/setup) installed at `%USERPROFILE%\.local\bin\claude.exe`. Node.js 24.14 or newer also works. There are no package dependencies to install.
 
 ```powershell
 git clone https://github.com/enriquejuncorichi-create/dual-harness.git
@@ -28,6 +28,16 @@ $env:Path = "$PWD\bin;$env:Path"
 ```
 
 The check runs Claude Code against a local synthetic response. It doesn't send a model prompt to a provider. The PATH change lasts for this PowerShell window. To keep the commands, add the clone's `bin` directory to your **user PATH**.
+
+**Linux, WSL and macOS** — Install Claude Code at `~/.local/bin/claude` and install Bun or Node.js 24.14+ in the same environment. Use a native Linux home directory in WSL. Sign-in needs a browser helper and a working localhost callback. Linux uses wslview, Windows browser integration under WSL, or xdg-open. macOS uses open.
+
+```sh
+git clone https://github.com/enriquejuncorichi-create/dual-harness.git
+cd dual-harness
+export PATH="$PWD/bin:$PATH"
+dual-doctor
+bun launch.mts verify
+```
 
 Both commands prefer Bun on PATH. If Bun is absent they use Node.js. If Bun starts and the command fails, the launcher stops without repeating the request. For a Node-only setup, replace `bun` with `node` in the commands on this page.
 
@@ -44,6 +54,27 @@ Review the browser consent for **Dual Harness OSS**. Check the app's usage setti
 ### Start Claude Code with Claude
 
 If you need to sign in, run `bun launch.mts login` in the cloned folder. Open your project and run `dual-claude`. The launcher checks for a first-party Claude Pro or Max session.
+
+### Remote Control
+
+Run `dual-claude --remote-control` to request a connection to Claude on your phone or the web. Confirm the connection in Claude Code. This opts into Anthropic's remote session infrastructure and feature checks for that session. Other Claude launches keep nonessential traffic disabled. [Anthropic excludes custom gateways](https://code.claude.com/docs/en/remote-control#requirements), so GPT sessions reject this flag. Use a trusted remote terminal for GPT and keep the bridge bound to localhost.
+
+### Bring your own Claude Code configuration
+
+Run `dual-doctor` before working in a repository that relies on safeguards. The report runs locally without invoking hooks, starting servers or sending a prompt. It shows compatible entries and exclusions. Compare the report with your original files. If a required guard is missing, use your normal protected setup.
+
+| User source | Optional GPT import |
+| --- | --- |
+| `~/.claude/settings.json` | Supported command hooks. A mixed or unsupported group excludes its entire event. |
+| `~/.claude.json` | Local stdio MCP servers using absolute executable paths without environment overrides. |
+| `~/.claude/skills/<name>/SKILL.md` | Single-file Markdown skills under the `dual-local` namespace. |
+| `~/.claude/agents/<name>.md` | Read-only agents inheriting the active model with Read, Glob and Grep. |
+
+Markdown requires a simple front matter block with only `name` then `description`, each on one line. Existing plugins, linked files, remote connectors and project hooks stay excluded. No personal configuration ships with the launcher.
+
+**Imports are off by default.** Review the commands, arguments, files and programs they invoke. Only enable code you trust with your user account, session environment and network. Shell commands can run other models, incur costs or disclose data. The filters cannot sandbox arbitrary code. The approval covers imported configuration text and Markdown. It cannot detect changes inside external scripts or executables.
+
+Run the `dual-doctor --approve` command printed by the report to enable the reviewed set for future GPT sessions. A changed import digest blocks startup until reviewed again. `dual-doctor --off` disables imports for future launches. Each terminal uses its own temporary configuration. A forced termination can leave temporary files behind.
 
 ## Everyday commands
 
@@ -63,15 +94,19 @@ Both launchers support `--resume` and `--continue`. Run the Bun commands from th
 
 1. **GPT mode** starts a listener on a random loopback port with a per-session credential. The [adapter](adapter.mts) translates Claude Code messages into OpenAI Responses requests and streams text back. Tool calls are held until the response completes.
 2. **Claude mode** uses Claude Code's first-party connection. The GPT bridge stays out of that session.
-3. **A new terminal** creates a new session. The [session store](session.mts) coordinates ChatGPT token renewal across processes on the same Windows account.
+3. **A new terminal** creates a new session. The [session store](session.mts) coordinates ChatGPT token renewal across processes on the same OS account.
 
 The GPT profile has its own history, a model and context status line, and read-only model agents generated from your catalogue. The repository contains no personal skill library, automation hooks, organisation connectors or preconfigured account.
+
+### Performance
+
+The bridge sorts tools by name to stabilise repeated prompt prefixes and reports cached input tokens when supplied. Cache hits and savings depend on the provider. The stream reader skips previously scanned fragments, previews text and waits for a validated completion before releasing tool calls.
 
 ## Privacy and billing
 
 - **Eligible plans only.** [OpenAI's Sign in with ChatGPT guide](https://developers.openai.com/cookbook/articles/sign-in-with-chatgpt) explains app permissions, included usage and credits. Disable paid extras in your provider settings if you want subscription usage only. The launcher cannot enforce a zero-spend policy.
-- **Local bridge, remote inference.** Prompts, supplied files and tool results can reach the selected provider. Windows DPAPI protects the saved ChatGPT grant for the current Windows user. Keep `%USERPROFILE%\.dual-harness-oss` private. Claude uses your existing Claude profile.
-- **Check your safeguards.** Both commands select user settings only. Project and local settings hooks are excluded. GPT mode uses strict MCP configuration and imports a limited set of display preferences and ask/deny rules. It doesn't import your Claude plugins or user hooks. Use ordinary Claude Code for projects that depend on those controls.
+- **Local bridge, remote inference.** Prompts, supplied files and tool results can reach the selected provider. Windows DPAPI protects the saved ChatGPT grant for the current Windows user. Linux, WSL and macOS use AES-256-GCM with a local key alongside the encrypted session in an owner-only directory. Anyone who copies both can recover the grant. Keep `~/.dual-harness-oss` out of sync folders and shared backups. Claude uses your existing Claude profile.
+- **Check your safeguards.** Both commands select user settings only. Project and local settings hooks are excluded. GPT mode uses strict MCP configuration and imports a limited set of display preferences and ask/deny rules. Run `dual-doctor` to review optional imports. Use ordinary Claude Code for projects that depend on those controls.
 - **Permissions still matter.** Auto Mode's server-side review can be unavailable over a GPT gateway. The public launcher doesn't enable permission bypass. Managed settings, shell commands and other tools can make their own network requests.
 
 ## Troubleshooting
@@ -96,6 +131,6 @@ Run `bun launch.mts verify` and `bun login.mts --check`. Check the account allow
 
 ---
 
-Built for Windows · [Source and tests](CONTRIBUTING.md) · [Report a problem](https://github.com/enriquejuncorichi-create/dual-harness/issues)
+Windows · Linux · WSL · macOS · [Source and tests](CONTRIBUTING.md) · [Report a problem](https://github.com/enriquejuncorichi-create/dual-harness/issues)
 
 Dual Harness is an independent project. Anthropic and OpenAI do not sponsor or endorse it.
