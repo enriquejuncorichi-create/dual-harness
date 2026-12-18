@@ -38,3 +38,64 @@ test("GPT profile rejects native credentials before launch", () => {
   );
   assert.throws(() => checkProfile(folder));
 });
+import { spawnSync } from "node:child_process";
+import { mkdirSync, copyFileSync } from "node:fs";
+for (const mode of ["gpt", "claude"]) {
+  test(
+    "Windows shortcut selects Bun first and preserves " + mode + " arguments",
+    () => {
+      const root = mkdtempSync(join(tmpdir(), "dual path "));
+      const cwd = join(root, "project");
+      mkdirSync(cwd);
+      mkdirSync(join(root, "bin"));
+      const file = "dual-" + mode + ".cmd";
+      copyFileSync(
+        join(import.meta.dirname, "bin", file),
+        join(root, "bin", file),
+      );
+      copyFileSync(
+        join(import.meta.dirname, "bunfig.toml"),
+        join(root, "bunfig.toml"),
+      );
+      writeFileSync(join(cwd, ".env"), "DUAL_TEST_CANARY=unexpected");
+      writeFileSync(
+        join(cwd, "bunfig.toml"),
+        'preload = ["./missing-preload.ts"]',
+      );
+      writeFileSync(
+        join(root, "launch.mts"),
+        'console.log([process.versions.bun?"bun":"node", ...process.argv.slice(2),process.env.DUAL_TEST_CANARY??"clean"].join(" "));process.exitCode=7',
+      );
+      const env = Object.fromEntries(
+        Object.entries(process.env).filter(
+          ([key]) => key.toLowerCase() !== "path",
+        ),
+      );
+      for (const name of ["bun", "node"]) {
+        if (spawnSync(name, ["--version"], { windowsHide: true }).status !== 0)
+          continue;
+        const probe = spawnSync(name, ["-e", "console.log(process.execPath)"], {
+          encoding: "utf8",
+          windowsHide: true,
+        });
+        const path = join(probe.stdout.trim(), "..");
+        const result = spawnSync(
+          process.env.ComSpec!,
+          ["/d", "/c", "..\\bin\\" + file + " --resume"],
+          {
+            cwd,
+            env: { ...env, Path: name === "bun" ? process.env.PATH : path },
+            encoding: "utf8",
+            windowsHide: true,
+          },
+        );
+        assert.equal(
+          result.stdout.trim(),
+          name + " " + mode + " --resume clean",
+          result.stderr,
+        );
+        assert.equal(result.status, 7);
+      }
+    },
+  );
+}

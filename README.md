@@ -18,30 +18,32 @@ Run them side by side. Each terminal keeps its own conversation. A failed reques
 
 ## Quick start
 
-Use PowerShell, Git for Windows, Node.js 24.14 or newer and [Claude Code](https://code.claude.com/docs/en/setup) installed at `%USERPROFILE%\.local\bin\claude.exe`. The launcher uses Node's built-in TypeScript support. There are no package dependencies to install.
+Use PowerShell, Git for Windows, [Bun](https://bun.sh/) (tested with 1.4.2) and [Claude Code](https://code.claude.com/docs/en/setup) installed at `%USERPROFILE%\.local\bin\claude.exe`. Node.js 24.14 or newer also works. There are no package dependencies to install.
 
 ```powershell
 git clone https://github.com/enriquejuncorichi-create/dual-harness.git
 cd dual-harness
-node launch.mts verify
+bun launch.mts verify
 $env:Path = "$PWD\bin;$env:Path"
 ```
 
 The check runs Claude Code against a local synthetic response. It doesn't send a model prompt to a provider. The PATH change lasts for this PowerShell window. To keep the commands, add the clone's `bin` directory to your **user PATH**.
+
+Both commands prefer Bun on PATH. If Bun is absent they use Node.js. If Bun starts and the command fails, the launcher stops without repeating the request. For a Node-only setup, replace `bun` with `node` in the commands on this page.
 
 ### Start Claude Code with ChatGPT
 
 From the cloned folder, check the models available to your account.
 
 ```powershell
-node login.mts --models-only
+bun login.mts --models-only
 ```
 
 Review the browser consent for **Dual Harness OSS**. Check the app's usage settings, then open a trusted project and run `dual-gpt`. Pick a model by number. Use `/model` to switch GPT models within the session.
 
 ### Start Claude Code with Claude
 
-If you need to sign in, run `node launch.mts login` in the cloned folder. Open your project and run `dual-claude`. The launcher checks for a first-party Claude Pro or Max session.
+If you need to sign in, run `bun launch.mts login` in the cloned folder. Open your project and run `dual-claude`. The launcher checks for a first-party Claude Pro or Max session.
 
 ## Everyday commands
 
@@ -50,10 +52,10 @@ If you need to sign in, run `node launch.mts login` in the cloned folder. Open y
 | Pick a specific GPT model | `dual-gpt <model-id>` using an ID from your catalogue |
 | Reopen a GPT conversation | `dual-gpt --resume` |
 | Continue the latest Claude conversation | `dual-claude --continue` |
-| Check the saved ChatGPT connection | `node login.mts --check` |
-| Sign out of ChatGPT after closing active windows | `node login.mts --sign-out` |
+| Check the saved ChatGPT connection | `bun login.mts --check` |
+| Sign out of ChatGPT after closing active windows | `bun login.mts --sign-out` |
 
-Both launchers support `--resume` and `--continue`. Run the Node commands from the clone. To update, close your sessions and run `git pull --ff-only` there.
+Both launchers support `--resume` and `--continue`. Run the Bun commands from the clone. To update, close your sessions and run `git pull --ff-only` there.
 
 ## How routing works
 
@@ -83,13 +85,13 @@ Claude Code sees a custom gateway. The status line identifies the selected GPT m
 <details>
 <summary>How can I test the live GPT route?</summary>
 
-From the cloned folder, run `node launch.mts live`. It asks you to choose a model and sends a short synthetic challenge. This uses your account allowance. Local verification and live inference are separate checks.
+From the cloned folder, run `bun launch.mts live`. It asks you to choose a model and sends a short synthetic challenge. This uses your account allowance. Local verification and live inference are separate checks.
 </details>
 
 <details>
 <summary>What if a session stops?</summary>
 
-Run `node launch.mts verify` and `node login.mts --check`. Check the account allowance before retrying. A failed request is suppressed for 60 seconds to avoid duplicate inference. Check the last tool action before resuming.
+Run `bun launch.mts verify` and `bun login.mts --check`. Check the account allowance before retrying. A failed request is suppressed for 60 seconds to avoid duplicate inference. Check the last tool action before resuming.
 </details>
 
 ---

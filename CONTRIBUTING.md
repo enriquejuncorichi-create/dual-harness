@@ -1,13 +1,13 @@
 # Contributing to Dual Harness
 
-Use a fresh branch for each fix. Run these checks on Windows from the repository root with Node.js 24.14 or later.
+Use a fresh branch for each fix. Run these checks on Windows from the repository root with Bun (tested with 1.4.2).
 
 ```powershell
-node --test *.test.mts
-node launch.mts verify
+bun test
+bun launch.mts verify
 ```
 
-The unit tests use synthetic data. The second command requires Claude Code and runs a local routing probe. Live inference is optional and consumes account usage.
+Check Node.js 24.14+ compatibility with `node --test *.test.mts` and `node launch.mts verify` when changing runtime behaviour. The unit tests use synthetic data. The second command requires Claude Code and runs a local routing probe. Live inference is optional and consumes account usage.
 
 | File | Responsibility |
 | --- | --- |

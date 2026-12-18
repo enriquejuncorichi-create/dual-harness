@@ -110,6 +110,10 @@ function statusCommand(model: string) {
     if (/[\x60$"%!\r\n]/.test(normal)) throw Error("Unsafe status path");
     return '"' + normal + '"';
   });
+  if (process.versions.bun) {
+    const config = command[1].replace(/status\.mts"$/, 'bunfig.toml"');
+    command.splice(1, 0, "--no-env-file", "--no-install", "--config=" + config);
+  }
   return { type: "command", command: command.join(" ") + " " + model };
 }
 export function gptDisplay(
@@ -491,7 +495,7 @@ if (import.meta.main)
       );
     } else
       console.error(
-        "Use node launch.mts gpt [--resume | --continue] [gpt-model] or claude [--resume | --continue], login, verify or live [gpt-model].",
+        "Use bun launch.mts gpt [--resume | --continue] [gpt-model] or claude [--resume | --continue], login, verify or live [gpt-model].",
       );
     process.exitCode = 1;
   });
