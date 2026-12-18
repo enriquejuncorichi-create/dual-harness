@@ -62,7 +62,7 @@ if (process.argv[2] === "fixture") {
       );
     });
   test(
-    "concurrent Windows launchers sign in once, protect tokens, rotate once and invalidate existing sessions on sign-out",
+    "concurrent launchers sign in once, protect tokens, rotate once and invalidate existing sessions on sign-out",
     { timeout: 60000 },
     async () => {
       const dir = folder();
@@ -72,7 +72,12 @@ if (process.argv[2] === "fixture") {
       const before = instance(dir);
       const token = await before.open(false);
       assert.equal(await token(), grant.access_token);
-      const cipher = readFileSync(join(dir, "session.dpapi"));
+      const cipher = readFileSync(
+        join(
+          dir,
+          process.platform === "win32" ? "session.dpapi" : "session.gcm",
+        ),
+      );
       assert.equal(cipher.includes(grant.refresh_token), false);
       assert.equal(cipher.includes(grant.access_token), false);
       await Promise.all([
@@ -121,7 +126,13 @@ if (process.argv[2] === "fixture") {
         JSON.stringify({ ...registration, client: "different" }),
       );
       await assert.rejects(instance(dir).open(false), /Wrong ChatGPT account/);
-      writeFileSync(join(dir, "session.dpapi"), "invalid");
+      writeFileSync(
+        join(
+          dir,
+          process.platform === "win32" ? "session.dpapi" : "session.gcm",
+        ),
+        "invalid",
+      );
       await assert.rejects(instance(dir).open(false), /protection failed/);
     },
   );

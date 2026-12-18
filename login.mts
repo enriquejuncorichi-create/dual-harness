@@ -43,6 +43,9 @@ export function safeDiagnostic(stage: string, error: unknown) {
     "ChatGPT plan permission required",
     "Renewable grant required",
     "Windows account protection failed",
+    "Private session permissions required",
+    "Session protection failed",
+    "Approval expired",
     "Wrong ChatGPT account",
     "Session ended",
     "Renewal unavailable",
@@ -136,11 +139,32 @@ export function identity(
   );
   return hash(claims.sub);
 }
+export function browserPath() {
+  if (process.platform === "win32")
+    return join(
+      process.env.SystemRoot ?? "C:\\Windows",
+      "System32",
+      "rundll32.exe",
+    );
+  if (process.platform === "darwin") return "/usr/bin/open";
+  if (existsSync("/usr/bin/wslview")) return "/usr/bin/wslview";
+  if (
+    existsSync("/proc/sys/fs/binfmt_misc/WSLInterop") &&
+    existsSync("/mnt/c/Windows/System32/rundll32.exe")
+  )
+    return "/mnt/c/Windows/System32/rundll32.exe";
+  return "/usr/bin/xdg-open";
+}
 async function signIn(home: string) {
+  const helper = browserPath();
+  if (!existsSync(helper))
+    throw new LoginDiagnostic(
+      "Install xdg-open or wslview for browser sign-in.",
+    );
   console.log(
-    "Sign in with ChatGPT in your browser. Windows will protect the renewable session for this user.",
+    "Sign in with ChatGPT in your browser. The renewable session is stored locally for this user.",
   );
-  mkdirSync(home, { recursive: true });
+  mkdirSync(home, { recursive: true, mode: 0o700 });
   const hostFile = join(home, "host.txt");
   if (!existsSync(hostFile))
     writeFileSync(hostFile, "urn:uuid:" + randomUUID(), { flag: "wx" });
@@ -198,10 +222,13 @@ async function signIn(home: string) {
   try {
     const url = issuer + "/api/accounts/authorize?" + params;
     const browser = spawn(
-      join(process.env.SystemRoot ?? "C:\\Windows", "System32", "rundll32.exe"),
-      ["url.dll,FileProtocolHandler", url],
+      helper,
+      helper.endsWith("rundll32.exe")
+        ? ["url.dll,FileProtocolHandler", url]
+        : [url],
       { windowsHide: true, stdio: "ignore" },
     );
+    browser.unref();
     result = await Promise.race([
       callback,
       new Promise<never>((_, reject) => {
@@ -210,9 +237,7 @@ async function signIn(home: string) {
         );
         browser.once("exit", (code) => {
           if (code !== 0)
-            reject(
-              new LoginDiagnostic("Check the Windows default HTTPS browser."),
-            );
+            reject(new LoginDiagnostic("Check the default HTTPS browser."));
         });
         timeout = setTimeout(
           () =>

@@ -3,6 +3,7 @@ node_modules/
 .claude*
 .dual-harness*/
 *.dpapi
+*.gcm
 *.sqlite*
 *.jsonl
 *.log

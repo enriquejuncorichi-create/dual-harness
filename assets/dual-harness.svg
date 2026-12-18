@@ -28,7 +28,7 @@
  <ellipse cx="995" cy="390" rx="465" ry="250" fill="url(#ember)"/>
  <rect x="525" width="675" height="430" fill="url(#dots)" opacity=".7"/>
  <g transform="translate(62 59)" fill="none" stroke-width="7" stroke-linecap="round"><path d="M3 33 26 10h25" stroke="#75f5cf"/><path d="M3 10h12m15 23h21" stroke="#ff9c76"/></g>
- <text x="136" y="87" class="mono" style="font-size:19px;letter-spacing:3px;fill:#abbdd2">WINDOWS  /  CLI</text>
+ <text x="136" y="87" class="mono" style="font-size:19px;letter-spacing:3px;fill:#abbdd2">LOCAL  /  CLI</text>
  <text x="56" y="193" style="font-size:86px;font-weight:700;letter-spacing:-4px">Dual Harness</text>
  <text x="62" y="246" style="font-size:30px;fill:#bfd0e3">One terminal. Two subscriptions.</text>
  <g transform="translate(62 300)">

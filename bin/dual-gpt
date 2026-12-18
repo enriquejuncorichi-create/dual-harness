@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+set -- "$root/launch.mts" gpt "$@"
+if command -v bun >/dev/null 2>&1; then
+  exec bun --no-env-file --no-install --config="$root/bunfig.toml" "$@"
+fi
+exec node "$@"
