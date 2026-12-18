@@ -358,7 +358,7 @@ if (import.meta.main) {
     process.argv.length !== 3 ||
     !["--models-only", "--check", "--sign-out"].includes(action)
   ) {
-    console.error("Usage: node login.mts --models-only | --check | --sign-out");
+    console.error("Usage: bun login.mts --models-only | --check | --sign-out");
     process.exitCode = 1;
   } else if (action === "--sign-out") {
     try {

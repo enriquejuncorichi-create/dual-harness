@@ -256,7 +256,7 @@ export function sessionStore(home: string, handlers: Handlers) {
       }
       if (!allowBrowser)
         throw Error(
-          "Run node login.mts --models-only to sign in to Dual Harness OSS",
+          "Run bun login.mts --models-only to sign in to Dual Harness OSS",
         );
       const account = await handlers.signIn();
       const fresh = pack(account, account.grant, now());

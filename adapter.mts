@@ -405,7 +405,7 @@ export async function bridge(
                 status === 429 && exhausted
                   ? pauseMessage
                   : status === 401
-                    ? "ChatGPT sign-in unavailable. Run node login.mts --check. No fallback."
+                    ? "ChatGPT sign-in unavailable. Run bun login.mts --check. No fallback."
                     : status === 429
                       ? "ChatGPT rate limit reached. Check Usage before retrying. No fallback."
                       : (reason ?? "GPT route stopped") +
