@@ -87,13 +87,24 @@ export function protect(
     }
   }
   const system = process.env.SystemRoot ?? "C:\\Windows";
+  const modern = join(
+    system,
+    "..",
+    "Program Files",
+    "PowerShell",
+    "7",
+    "pwsh.exe",
+  );
+  const useModern = existsSync(modern);
   const script = `$ErrorActionPreference='Stop'
-    Add-Type -AssemblyName System.Security
+    ${useModern ? "" : "Add-Type -AssemblyName System.Security"}
     $data=[Convert]::FromBase64String([Console]::In.ReadLine())
     $result=[Security.Cryptography.ProtectedData]::${operation}($data,$null,[Security.Cryptography.DataProtectionScope]::CurrentUser)
     [Console]::Out.Write([Convert]::ToBase64String($result))`;
   const result = spawnSync(
-    join(system, "System32", "WindowsPowerShell", "v1.0", "powershell.exe"),
+    useModern
+      ? modern
+      : join(system, "System32", "WindowsPowerShell", "v1.0", "powershell.exe"),
     ["-NoLogo", "-NonInteractive", "-NoProfile", "-Command", script],
     {
       cwd: system,
@@ -101,8 +112,10 @@ export function protect(
       input: bytes.toString("base64") + "\n",
       encoding: "utf8",
       windowsHide: true,
-      timeout: 15000,
+      timeout: 30000,
       env: {
+        POWERSHELL_TELEMETRY_OPTOUT: "1",
+        POWERSHELL_UPDATECHECK: "Off",
         SystemRoot: system,
         windir: system,
         USERPROFILE: process.env.USERPROFILE,
