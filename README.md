@@ -41,6 +41,18 @@ bun launch.mts verify
 
 Both commands prefer Bun on PATH. If Bun is absent they use Node.js. If Bun starts and the command fails, the launcher stops without repeating the request. For a Node-only setup, replace `bun` with `node` in the commands on this page.
 
+### Review repository guards
+
+Run `dual-doctor --project` from your checkout. Both launchers check the Git root's `.claude/settings.json` before starting. Outside Git they check the current directory.
+
+1. Review the reported file and the scripts its commands invoke. Check that the required commands and dependencies are available.
+2. If you trust the selected guards, run the printed `dual-doctor --approve-project <digest>` command in that checkout. Project approval is separate from optional user imports.
+3. Start `dual-gpt` or `dual-claude`. Both load approved command hooks and merge project ask and deny rules with user restrictions. Sessions with command hooks start at the checkout root so relative commands resolve consistently.
+
+Missing approval, changed or removed guards, unsupported hooks and a conflicting user `disableAllHooks` setting stop launch. Every linked worktree needs its own review, including Herdr workers. The digest covers the checkout path and selected settings. It cannot detect changes to external scripts or binaries. Recheck those dependencies when switching branches. Hooks run as your user and can make network requests.
+
+The launcher excludes project environment variables, model overrides, permission grants, plugins and `settings.local.json`. If your repository requires any excluded controls, use its normal protected setup. Synthetic routing checks run separately without importing project commands.
+
 ### Start Claude Code with ChatGPT
 
 From the cloned folder, check the models available to your account.
@@ -68,7 +80,7 @@ If you need to sign in, run `bun launch.mts login` in the cloned folder. Open yo
 | Claude | `dual-claude --herdr` | `/dual-herdr:delegate-worker gpt-6.3-astra Add regression tests for the CSV parser. Own only parser.test.ts.` |
 | GPT | `dual-gpt --herdr` | `/dual-herdr:delegate-worker claude Review the parser for edge cases. Read only. Report findings with line numbers.` |
 
-Use a GPT ID listed for **your** account in place of the example. You can also ask in plain language and name the provider explicitly. The coordinator handles the Git and Herdr commands. A worker never switches providers automatically.
+Use a GPT ID listed for **your** account in place of the example. You can also ask in plain language and name the provider explicitly. The coordinator handles Git and Herdr commands. A checkout with project guards requires separate human review before the worker can start. A worker never switches providers automatically.
 
 - [Delegate worker](herdr/skills/delegate-worker/SKILL.md) prepares a separate branch and clean linked checkout. The [dispatch helper](herdr.mts) checks the repository, starts a named child and verifies its parent, directory and provider label.
 - [Collect worker](herdr/skills/collect-worker/SKILL.md) checks progress, reads the result and verifies changes. To revisit a worker, use `/dual-herdr:collect-worker t7` with the ID returned by your coordinator.
@@ -90,7 +102,7 @@ Run `dual-doctor` before working in a repository that relies on safeguards. The 
 | `~/.claude/skills/<name>/SKILL.md` | Single-file Markdown skills under the `dual-local` namespace. |
 | `~/.claude/agents/<name>.md` | Read-only agents inheriting the active model with Read, Glob and Grep. |
 
-Markdown requires a simple front matter block with only `name` then `description`, each on one line. Existing plugins, linked files, remote connectors and project hooks stay excluded. No personal configuration ships with the launcher.
+Markdown requires a simple front matter block with only `name` then `description`, each on one line. Existing plugins, linked files and remote connectors stay excluded. [Project guards](#review-repository-guards) have their own review. No personal configuration ships with the launcher.
 
 **Imports are off by default.** Review the commands, arguments, files and programs they invoke. Only enable code you trust with your user account, session environment and network. Shell commands can run other models, incur costs or disclose data. The filters cannot sandbox arbitrary code. The approval covers imported configuration text and Markdown. It cannot detect changes inside external scripts or executables.
 
@@ -125,9 +137,9 @@ The bridge sorts tools by name to stabilise repeated prompt prefixes and reports
 ## Privacy and billing
 
 - **Eligible plans only.** [OpenAI's Sign in with ChatGPT guide](https://developers.openai.com/cookbook/articles/sign-in-with-chatgpt) explains app permissions, included usage and credits. Disable paid extras in your provider settings if you want subscription usage only. The launcher cannot enforce a zero-spend policy.
-- **Local bridge, remote inference.** Prompts, supplied files and tool results can reach the selected provider. Windows DPAPI protects the saved ChatGPT grant for the current Windows user. Linux, WSL and macOS use AES-256-GCM with a local key alongside the encrypted session in an owner-only directory. Anyone who copies both can recover the grant. Keep `~/.dual-harness-oss` out of sync folders and shared backups. Claude uses your existing Claude profile.
-- **Check your safeguards.** Both commands select user settings only. Project and local settings hooks are excluded. GPT mode uses strict MCP configuration and imports a limited set of display preferences and ask/deny rules. Run `dual-doctor` to review optional imports. Use ordinary Claude Code for projects that depend on those controls.
-- **Permissions still matter.** Auto Mode's server-side review can be unavailable over a GPT gateway. The public launcher doesn't enable permission bypass. Managed settings, shell commands and other tools can make their own network requests.
+- **Local bridge, remote inference.** Prompts, supplied files and tool results can reach the selected provider. Windows DPAPI protects the saved ChatGPT grant for the current Windows user. Linux and WSL use AES-256-GCM and store the session key in Secret Service when `/usr/bin/secret-tool` is installed. Unlock the keyring before login or renewal. An unavailable keyring stops the operation. New profiles without the helper and macOS use an owner-only key file beside the encrypted session. Anyone who copies both files can recover that grant. Existing file-backed grants move to a fresh keyring key on the next successful renewal or sign-in. The previous key file is left untouched. Keep `~/.dual-harness-oss` out of sync folders and shared backups. Claude uses your existing Claude profile.
+- **Check your safeguards.** Both commands use user settings plus [reviewed project guards](#review-repository-guards). GPT mode uses strict MCP configuration and imports a limited set of display preferences and ask/deny rules. Run `dual-doctor` to review optional imports. Use ordinary Claude Code for projects that depend on those controls.
+- **Permissions still matter.** GPT launches warn that Anthropic’s Auto Mode safety check is unavailable through the bridge and actions may require manual approval. The public launcher doesn't enable permission bypass. Managed settings, shell commands and other tools can make their own network requests.
 
 ## Troubleshooting
 

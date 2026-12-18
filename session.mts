@@ -39,42 +39,112 @@ type Handlers = {
   now?: () => number;
 };
 
+export type SecretService = (id: string, key?: Buffer) => Buffer;
+export function secretTool(exe: string): SecretService {
+  return (id, key) => {
+    const attrs = ["application", "dual-harness-oss", "profile", id];
+    const response = spawnSync(
+      exe,
+      key
+        ? ["store", "--label=Dual Harness ChatGPT session key", ...attrs]
+        : ["lookup", ...attrs],
+      {
+        timeout: 15000,
+        encoding: "utf8",
+        input: key?.toString("hex"),
+        stdio: ["pipe", "pipe", "pipe"],
+      },
+    );
+    if (response.status !== 0) throw Error("Linux keyring unavailable");
+    if (key) return key;
+    const value = response.stdout.trim();
+    if (!/^[0-9a-f]{64}$/.test(value)) throw Error("Linux keyring unavailable");
+    return Buffer.from(value, "hex");
+  };
+}
+export function linuxService() {
+  if (process.platform === "linux" && existsSync("/usr/bin/secret-tool"))
+    return secretTool("/usr/bin/secret-tool");
+  return undefined;
+}
+
+function unixKey(
+  bytes: Buffer,
+  operation: "Protect" | "Unprotect",
+  home: string,
+  service?: SecretService,
+) {
+  const path = join(home, "session.key");
+  const secure = (p: string, dir = false) => {
+    const s = lstatSync(p);
+    if (
+      s.uid !== process.getuid?.() ||
+      s.mode & 0o077 ||
+      !(dir ? s.isDirectory() : s.isFile() && s.nlink === 1)
+    )
+      throw Error("Private session permissions required");
+  };
+  secure(home, true);
+  const committed = join(home, "session.keyring");
+  const marker = existsSync(committed) ? committed : committed + ".pending";
+  const version =
+    operation === "Protect"
+      ? service || existsSync(marker)
+        ? "DH2"
+        : "DH1"
+      : bytes.subarray(0, 3).toString();
+  if (version !== "DH1" && version !== "DH2")
+    throw Error("Session protection failed");
+  if (version === "DH1" && existsSync(committed))
+    throw Error("Session protection failed");
+  let key: Buffer;
+  if (version === "DH2") {
+    if (!service) throw Error("Linux keyring unavailable");
+    if (!existsSync(marker) && operation === "Protect") {
+      const id = randomUUID(),
+        fresh = randomBytes(32);
+      service(id, fresh);
+      if (!service(id).equals(fresh)) throw Error("Linux keyring unavailable");
+      writeFileSync(marker, id, { mode: 0o600, flag: "wx", flush: true });
+    }
+    if (!existsSync(marker)) throw Error("Linux keyring unavailable");
+    secure(marker);
+    const id = readFileSync(marker, "utf8");
+    if (!/^[a-f0-9-]{36}$/.test(id)) throw Error("Linux keyring unavailable");
+    key = service(id);
+  } else {
+    if (operation === "Protect" && !existsSync(path))
+      writeFileSync(path, randomBytes(32), { mode: 0o600, flag: "wx" });
+    secure(path);
+    key = readFileSync(path);
+  }
+  if (key.length !== 32) throw Error("Session protection failed");
+  return { key, version };
+}
 // Only the pipe carries material for Windows DPAPI. No tokens on command lines,
 // in child environments, temporary plaintext files or diagnostic output.
 export function protect(
   bytes: Buffer,
   operation: "Protect" | "Unprotect",
   home: string,
+  service?: SecretService,
+  prepared?: ReturnType<typeof unixKey>,
 ) {
   if (process.platform !== "win32") {
-    const path = join(home, "session.key");
-    const secure = (p: string, dir = false) => {
-      const s = lstatSync(p);
-      if (
-        s.uid !== process.getuid?.() ||
-        s.mode & 0o077 ||
-        !(dir ? s.isDirectory() : s.isFile() && s.nlink === 1)
-      )
-        throw Error("Private session permissions required");
-    };
-    secure(home, true);
-    if (operation === "Protect" && !existsSync(path))
-      writeFileSync(path, randomBytes(32), { mode: 0o600, flag: "wx" });
-    secure(path);
-    const key = readFileSync(path);
+    const { key, version } =
+      prepared ?? unixKey(bytes, operation, home, service);
     if (operation === "Protect") {
       const iv = randomBytes(12);
       const cipher = createCipheriv("aes-256-gcm", key, iv);
       const encrypted = Buffer.concat([cipher.update(bytes), cipher.final()]);
       return Buffer.concat([
-        Buffer.from("DH1"),
+        Buffer.from(version),
         iv,
         cipher.getAuthTag(),
         encrypted,
       ]);
     }
     try {
-      if (bytes.subarray(0, 3).toString() !== "DH1") throw Error("version");
       const cipher = createDecipheriv(
         "aes-256-gcm",
         key,
@@ -249,7 +319,11 @@ function pack(
   };
 }
 
-export function sessionStore(home: string, handlers: Handlers) {
+export function sessionStore(
+  home: string,
+  handlers: Handlers,
+  service: SecretService | null | undefined = linuxService(),
+) {
   const file = join(
     home,
     process.platform === "win32" ? "session.dpapi" : "session.gcm",
@@ -260,10 +334,16 @@ export function sessionStore(home: string, handlers: Handlers) {
   const load = (): Saved | undefined => {
     if (!existsSync(file)) return;
     const cipher = readFileSync(file);
+    if (
+      process.platform !== "win32" &&
+      cipher.subarray(0, 3).toString() === "DH1" &&
+      existsSync(join(home, "session.keyring"))
+    )
+      throw Error("Session protection failed");
     if (last?.equals(cipher)) return memory;
     if (cipher.toString("ascii", 0, 1) === "!") return;
     const saved: Saved = JSON.parse(
-      protect(cipher, "Unprotect", home).toString("utf8"),
+      protect(cipher, "Unprotect", home, service ?? undefined).toString("utf8"),
     );
     const registration: Registration = JSON.parse(
       readFileSync(join(home, "registration.json"), "utf8"),
@@ -278,13 +358,29 @@ export function sessionStore(home: string, handlers: Handlers) {
     memory = saved;
     return saved;
   };
-  const write = (saved: Saved | undefined) => {
+  const preflight = () =>
+    process.platform === "win32"
+      ? undefined
+      : unixKey(Buffer.alloc(0), "Protect", home, service ?? undefined);
+  const write = (
+    saved: Saved | undefined,
+    prepared?: ReturnType<typeof unixKey>,
+  ) => {
     const bytes = saved
-      ? protect(Buffer.from(JSON.stringify(saved)), "Protect", home)
+      ? protect(
+          Buffer.from(JSON.stringify(saved)),
+          "Protect",
+          home,
+          service ?? undefined,
+          prepared,
+        )
       : Buffer.from("!reauthorise");
     const temp = file + "." + randomUUID();
     writeFileSync(temp, bytes, { flag: "wx", mode: 0o600, flush: true });
     renameSync(temp, file);
+    const marker = join(home, "session.keyring");
+    if (prepared?.version === "DH2" && !existsSync(marker))
+      renameSync(marker + ".pending", marker);
     last = bytes;
     memory = saved;
   };
@@ -309,6 +405,7 @@ export function sessionStore(home: string, handlers: Handlers) {
           if (now() >= s.expires) throw Error("Renewal unavailable");
           return s;
         }
+        const prepared = preflight();
         // A lost response may already have rotated this grant. Never submit it twice.
         write(undefined);
         const replacement = await handlers.refresh(
@@ -318,16 +415,17 @@ export function sessionStore(home: string, handlers: Handlers) {
         if (replacement.refresh_token === s.grant.refresh_token)
           throw Error("Refresh token did not rotate");
         const next = pack(s, replacement, now(), s.generation);
-        write(next);
+        write(next, prepared);
         return next;
       }
       if (!allowBrowser)
         throw Error(
           "Run bun login.mts --models-only to sign in to Dual Harness OSS",
         );
+      const prepared = preflight();
       const account = await handlers.signIn();
       const fresh = pack(account, account.grant, now());
-      write(fresh);
+      write(fresh, prepared);
       return fresh;
     });
   };

@@ -1,5 +1,6 @@
 import { browserPath } from "./login.mts";
 import {
+  realpathSync,
   existsSync,
   readFileSync,
   lstatSync,
@@ -11,7 +12,7 @@ import {
   renameSync,
 } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
-import { join, isAbsolute } from "node:path";
+import { dirname, join, isAbsolute } from "node:path";
 import { homedir, tmpdir } from "node:os";
 
 type Dict = Record<string, unknown>;
@@ -40,13 +41,11 @@ export function settings(p: string): Dict {
 }
 const provider =
   /\b(claude|codex|gemini|openai|anthropic)\b(?![/\\])|ANTHROPIC_|OPENAI_|CLAUDE_CODE_|api[-_]?key|bearer\s|sk-[\w-]{12}/i;
-export function discover(base = homedir()) {
-  const root = join(base, ".claude"),
-    user = settings(join(root, "settings.json"));
-  const hooks: Record<string, Dict[]> = Object.create(null),
-    mcpServers: Dict = Object.create(null),
-    docs: Record<string, string> = Object.create(null);
-  const skipped: string[] = [];
+function commandHooks(
+  user: Dict,
+  hooks: Record<string, Dict[]>,
+  skipped: string[],
+) {
   for (const [event, groups] of entries(user.hooks)) {
     try {
       if (
@@ -80,7 +79,7 @@ export function discover(base = homedir()) {
             h.type !== "command" ||
             typeof h.command !== "string" ||
             !h.command.trim() ||
-            provider.test(h.command) ||
+            provider.test(h.command.replace(/\bCLAUDE\.md\b/g, "guide.md")) ||
             (h.timeout !== undefined &&
               (!Number.isSafeInteger(h.timeout) || Number(h.timeout) < 1)) ||
             (h.statusMessage !== undefined &&
@@ -99,6 +98,15 @@ export function discover(base = homedir()) {
       );
     }
   }
+}
+export function discover(base = homedir()) {
+  const root = join(base, ".claude"),
+    user = settings(join(root, "settings.json"));
+  const hooks: Record<string, Dict[]> = Object.create(null),
+    mcpServers: Dict = Object.create(null),
+    docs: Record<string, string> = Object.create(null);
+  const skipped: string[] = [];
+  commandHooks(user, hooks, skipped);
   for (const [name, value] of entries(
     settings(join(base, ".claude.json")).mcpServers,
   )) {
@@ -197,17 +205,32 @@ export function decide(
 function state(base: string) {
   return existsSync(approval(base)) ? file(approval(base)) : "off";
 }
-export function prepare(base = homedir()) {
-  const expected = state(base);
-  if (expected === "off") return;
-  const report = discover(base);
-  if (expected !== report.digest) {
+export function prepare(base = homedir(), project?: Project, native = false) {
+  if (
+    project?.count &&
+    settings(join(base, ".claude", "settings.json")).disableAllHooks === true
+  ) {
+    console.error(
+      "Required project hooks conflict with disableAllHooks. Launch stopped.",
+    );
+    throw Error("Project hooks disabled");
+  }
+  const expected = native ? "off" : state(base);
+  if (expected === "off" && !project) return;
+  const report = expected === "off" ? undefined : discover(base);
+  if (report && expected !== report.digest) {
     console.error(
       "Configuration changed. Review dual-doctor before launching.",
     );
     throw Error("Approval expired");
   }
-  const { docs, hooks, mcpServers } = report.snapshot;
+  const { docs, hooks, mcpServers } = report?.snapshot ?? {
+    docs: {},
+    hooks: Object.create(null) as Record<string, Dict[]>,
+    mcpServers: {},
+  };
+  for (const [event, groups] of Object.entries(project?.hooks ?? {}))
+    hooks[event] = [...(hooks[event] ?? []), ...groups];
   const root = mkdtempSync(join(tmpdir(), "dual-config-"));
   const close = () => rmSync(root, { recursive: true, force: true });
   const save = (path: string, data: string) =>
@@ -234,7 +257,18 @@ export function prepare(base = homedir()) {
       args,
       close,
       writeSettings: (defaults: Dict) => {
-        save("settings.json", JSON.stringify({ ...defaults, hooks }));
+        const permissions = record(defaults.permissions ?? {});
+        for (const k of ["ask", "deny"] as const) {
+          const rules = project?.rules[k] ?? [];
+          if (rules.length)
+            permissions[k] = [
+              ...new Set([...((permissions[k] as string[]) ?? []), ...rules]),
+            ];
+        }
+        save(
+          "settings.json",
+          JSON.stringify({ ...defaults, permissions, hooks }),
+        );
         return join(root, "settings.json");
       },
     };
@@ -243,10 +277,121 @@ export function prepare(base = homedir()) {
     throw e;
   }
 }
+type Project = ReturnType<typeof projectReport>;
+export function projectReport(cwd = process.cwd(), base = homedir()) {
+  const start = realpathSync(cwd),
+    home = realpathSync(base);
+  let root = start;
+  while (
+    root !== home &&
+    !existsSync(join(root, ".git")) &&
+    dirname(root) !== root
+  )
+    root = dirname(root);
+  if (!existsSync(join(root, ".git"))) root = start;
+  if (root === home) throw Error("Launch in a project directory");
+  const folder = join(root, ".claude");
+  if (existsSync(folder) && !lstatSync(folder).isDirectory())
+    throw Error("Linked project settings");
+  const path = join(folder, "settings.json");
+  const source = settings(path);
+  const hooks: Record<string, Dict[]> = Object.create(null);
+  const skipped: string[] = [];
+  commandHooks(source, hooks, skipped);
+  const rules = { ask: [] as string[], deny: [] as string[] };
+  const permissions = record(source.permissions ?? {});
+  for (const k of ["ask", "deny"] as const) {
+    const value = permissions[k] === undefined ? [] : permissions[k];
+    if (
+      !Array.isArray(value) ||
+      value.some((v) => typeof v !== "string" || !v.trim())
+    )
+      throw Error("Invalid project permission rule");
+    rules[k] = value;
+  }
+  const hash = (v: string) => createHash("sha256").update(v).digest("hex");
+  const dest = join(
+    home,
+    ".dual-harness-oss",
+    "projects",
+    hash(root) + ".sha256",
+  );
+  const digest = hash(JSON.stringify({ root, hooks, rules }));
+  const previous = existsSync(dest) ? file(dest) : undefined;
+  const count = Object.values(hooks)
+    .flat()
+    .reduce((n, g) => n + (g.hooks as unknown[]).length, 0);
+  return {
+    root,
+    path,
+    hooks,
+    rules,
+    count,
+    skipped,
+    digest,
+    dest,
+    previous,
+    required: !!(
+      count ||
+      skipped.length ||
+      rules.ask.length ||
+      rules.deny.length ||
+      previous
+    ),
+  };
+}
+export function approveProject(p: Project, key: string) {
+  if (p.digest !== key || p.skipped.length || !p.required)
+    throw Error("Project review required");
+  mkdirSync(dirname(p.dest), { recursive: true, mode: 0o700 });
+  const temp = p.dest + "." + randomUUID();
+  writeFileSync(temp, key, { flag: "wx", mode: 0o600 });
+  renameSync(temp, p.dest);
+}
+function reviewProject(args: string[]) {
+  const p = projectReport();
+  if (args[0] === "--approve-project" && args.length === 2)
+    approveProject(p, args[1]);
+  else if (args.length !== 1 || args[0] !== "--project") throw Error("usage");
+  console.log("Project file", JSON.stringify(p.path));
+  console.log(
+    "Command hooks",
+    p.count,
+    Object.keys(p.hooks).join(", "),
+    "ask",
+    p.rules.ask.length,
+    "deny",
+    p.rules.deny.length,
+  );
+  console.log(
+    "Excludes local settings, plugins, environment, models and allow rules. Review commands and referenced code. Approval covers only the selected settings in this checkout.",
+  );
+  if (p.skipped.length) {
+    console.error("Blocked", ...p.skipped);
+    process.exitCode = 1;
+  } else if (!p.required) console.log("No project guards detected.");
+  else if (args[0] === "--approve-project" || p.previous === p.digest)
+    console.log("Approved for both launch modes.");
+  else console.log("dual-doctor --approve-project", p.digest);
+}
+export function approvedProject(cwd = process.cwd(), base = homedir()) {
+  const p = projectReport(cwd, base);
+  if (!p.required) return;
+  if (p.skipped.length || p.previous !== p.digest) {
+    console.error(
+      "Project guard review required. Run dual-doctor --project in this checkout. No hooks executed.",
+    );
+    throw Error("Approval expired");
+  }
+  return p;
+}
+
 if (import.meta.main) {
   try {
     const args = process.argv.slice(2);
-    if (args.length === 1 && args[0] === "--off") {
+    if (args[0] === "--project" || args[0] === "--approve-project") {
+      reviewProject(args);
+    } else if (args.length === 1 && args[0] === "--off") {
       decide({ digest: "" }, "off");
       console.log("Local imports off for new sessions.");
     } else {
@@ -304,7 +449,7 @@ if (import.meta.main) {
           reason,
         );
       console.log(
-        "Project settings and plugin guards excluded. Review your local files and executable dependencies before enabling. Commands can access your account and network.",
+        "Use dual-doctor --project for repository guards. Plugin guards excluded. Review your local files and executable dependencies before enabling. Commands can access your account and network.",
       );
       console.log("dual-doctor --approve", r.digest);
     }

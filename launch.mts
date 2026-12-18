@@ -2,7 +2,11 @@ import { herdrEnv, plugin, workerPrompt } from "./herdr.mts";
 import { spawnSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline/promises";
-import { prepare, settings as loadSettings } from "./compat.mts";
+import {
+  approvedProject,
+  prepare,
+  settings as loadSettings,
+} from "./compat.mts";
 import { allowance } from "./session.mts";
 import {
   existsSync,
@@ -334,8 +338,18 @@ async function main() {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   if (!nativeClaude) checkProfile(dir);
   if (mode === "gpt")
+    console.warn(
+      "GPT gateway: Auto Mode cannot use Anthropic’s server-side safety check. You may be asked to approve actions. No automatic permission bypass.",
+    );
+  const project =
+    (mode === "gpt" || mode === "claude") && !fromHome
+      ? approvedProject()
+      : undefined;
+  if (project)
     console.log(
-      "Project settings and plugins excluded. Check safeguards with dual-doctor.",
+      "Approved project settings detected",
+      project.count,
+      "command hooks. Local settings and project plugins excluded.",
     );
   const settings = join(dir, "settings.json");
   const allowed = [
@@ -503,7 +517,9 @@ async function main() {
       JSON.stringify(modelAgents(session.choices)),
     );
   }
-  const local = mode === "gpt" ? prepare() : undefined;
+  const checked = project ? approvedProject() : undefined;
+  if (checked?.digest !== project?.digest) throw Error("Approval expired");
+  const local = prepare(homedir(), checked, nativeClaude);
   let route: Awaited<ReturnType<typeof bridge>> | undefined;
   try {
     if (local) {
@@ -537,7 +553,16 @@ async function main() {
       delete interactiveEnv.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC;
       interactiveEnv.DISABLE_TELEMETRY = "1";
     }
-    const cwd = fromHome ? join(home, "workspace") : process.cwd();
+    const cwd = fromHome
+      ? join(home, "workspace")
+      : project?.count
+        ? project.root
+        : process.cwd();
+    if (project?.count && cwd !== process.cwd())
+      console.log(
+        "Launching from the approved project root",
+        JSON.stringify(cwd),
+      );
     if (fromHome) {
       mkdirSync(cwd, { recursive: true, mode: 0o700 });
       console.log(
