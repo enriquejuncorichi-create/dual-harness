@@ -2,7 +2,7 @@
 
 **Run GPT in Claude Code using the included quota on your eligible ChatGPT Plus or Pro plan.** Dual Harness is an open-source launcher that lets you sign in with ChatGPT and keep Claude Code’s terminal, tools and agent loop. You don’t need an OpenAI API key or the Codex CLI.
 
-[**Get started ↓**](#quick-start)　·　[Which quota do I use?](#which-quota-do-i-use)　·　[How it works](#how-routing-works)　·　[Herdr workers](#herdr-workers)
+[**Get started ↓**](#quick-start)　·　[Which quota do I use?](#which-quota-do-i-use)　·　[Screenshots](#inside-claude-code)　·　[How it works](#how-routing-works)　·　[Herdr workers](#herdr-workers)
 
 <picture>
   <source media="(max-width: 600px)" srcset="assets/dual-harness-mobile.svg">
@@ -22,6 +22,20 @@ Use either command on its own or run both in separate terminals. **No automatic 
 
 > [!IMPORTANT]
 > **Want to use included quota only?** In ChatGPT Settings → Usage, check the allowance for Dual Harness OSS and turn off credit use for the app. For Claude, turn off extra usage. Dual Harness cannot enforce a spending cap. [Privacy and billing](#privacy-and-billing) · [OpenAI’s guide to Sign in with ChatGPT](https://developers.openai.com/cookbook/articles/sign-in-with-chatgpt)
+
+## Inside Claude Code
+
+These screenshots show the real Claude Code interface in an isolated demo with a sample model list and a simulated reply. Available models depend on your ChatGPT account.
+
+**Choose GPT with `/model`**. Switch between available GPT models without leaving your session.
+
+![Claude Code model picker showing three example GPT models labelled ChatGPT plan](assets/claude-code-gpt-models.png)
+
+**See which model is answering**. The status line shows the provider, model and context usage. Check your provider dashboard for remaining subscription quota.
+
+![A fictional weather app conversation in Claude Code with ChatGPT plan and the selected GPT model on the status line](assets/claude-code-gpt-reply.png)
+
+Claude Code can display “Auto mode on” even though Anthropic’s server-side review is unavailable through the GPT bridge. [Check permissions and billing](#privacy-and-billing).
 
 ## Quick start
 
